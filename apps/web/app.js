@@ -1,16 +1,18 @@
 import { getFieldPolicy } from '/core/ts/src/context.mjs';
 import { classifyTextObject } from '/core/ts/src/objects.mjs';
-import { recommendActions, searchCapabilities } from '/core/ts/src/actions.mjs';
+import { recommendActions } from '/core/ts/src/actions.mjs';
 import { evaluateExpression, solveLinearEquation, convertUnit } from '/core/ts/src/math.mjs';
 import { computeWordDiff, verifyProtectedSpans, UndoRedoManager } from '/core/ts/src/diff_undo.mjs';
 import { DiscussionBook } from '/core/ts/src/discussion_book.mjs';
 import { ClipboardVault } from '/core/ts/src/clipboard_vault.mjs';
 import { TranslationComposer } from '/core/ts/src/translate.mjs';
-import { generateDocx } from '/core/ts/src/docx.mjs';
+import { exportClips } from '/core/ts/src/exporters.mjs';
 import { TypingEngine } from '/core/ts/src/typing_engine.mjs';
 import { PrivacyDashboardState } from '/core/ts/src/privacy.mjs';
 import { lookupDictionary, runLocalTransform } from '/core/ts/src/transform.mjs';
-import { executeSkill } from '/core/ts/src/skills.mjs';
+import { SnippetManager } from '/core/ts/src/snippets.mjs';
+import { NotesAndStudyStore } from '/core/ts/src/notes_study.mjs';
+import { CAPABILITIES_CATALOG, searchAllCapabilities, getCapabilityCategories } from '/core/ts/src/capabilities_catalog.mjs';
 
 const hostInput = document.getElementById('hostInput');
 const fieldTypeSelect = document.getElementById('fieldTypeSelect');
@@ -25,6 +27,10 @@ const followupInput = document.getElementById('followupInput');
 const suggestionChips = document.getElementById('suggestionChips');
 const keyboardKeys = document.getElementById('keyboardKeys');
 const autocorrectNotice = document.getElementById('autocorrectNotice');
+const toolbar1 = document.getElementById('toolbar1');
+const toolbar2 = document.getElementById('toolbar2');
+const toggleTb1Btn = document.getElementById('toggleTb1Btn');
+const toggleTb2Btn = document.getElementById('toggleTb2Btn');
 
 const book = new DiscussionBook();
 const vault = new ClipboardVault({ defaultRetention: '30d' });
@@ -32,19 +38,21 @@ const undoMgr = new UndoRedoManager();
 const typing = new TypingEngine({ mode: 'balanced' });
 const translator = new TranslationComposer({ sourceLang: 'en', targetLang: 'fr', mode: 'composer' });
 const privacyState = new PrivacyDashboardState();
+const snippets = new SnippetManager();
+const notesStore = new NotesAndStudyStore();
 
 let shiftOn = false;
 let currentWordBuffer = '';
 let lastAutocorrect = null;
-let suggestionsCollapsed = false;
+let tb1Collapsed = false;
+let tb2Collapsed = false;
 
-// Seed one sample clip so Vault is immediately rich
 vault.saveClip({
-  content: 'OmniType keeps ordinary typing 100% offline and protects passwords automatically.',
-  title: 'OmniType Privacy Note',
+  content: 'Septante v1 keeps ordinary typing 100% offline and protects passwords automatically.',
+  title: 'Septante Privacy Guarantee',
   isPinned: true,
   collection: 'Notes',
-  tags: ['privacy', 'omnitype'],
+  tags: ['privacy', 'septante'],
 });
 
 function getPolicy() {
@@ -70,8 +78,12 @@ function renderWindowChrome() {
   const active = book.getActive();
   resultWindow.className = `result-window state-${active.window_state}`;
   minimizedBar.classList.toggle('hidden', active.window_state !== 'minimized' && active.window_state !== 'closed');
-  rwTitle.textContent = active.title;
+  rwTitle.textContent = active.title === 'Welcome to OmniType' ? 'Welcome to Septante AI' : active.title;
   discCounter.textContent = `${book.activeIndex + 1} / ${book.discussions.length}`;
+}
+
+function escapeHtml(s) {
+  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
 function renderWelcome() {
@@ -88,21 +100,19 @@ function renderWelcome() {
   }
   rwCanvas.innerHTML = `
     <div class="card">
-      <strong>Omni Result Window</strong> — Every visual tool (Select, Translate, Calculator, Clipboard Vault, DOCX Export, Dictionary, Skills) renders right here above your keys.
+      <strong>Septante AI Workspace</strong> — Centered in Toolbar 2 (slot 4 of 7). Both Toolbar 1 (Undo &amp; Edit) and Toolbar 2 (7 Tools) collapse independently.
       <div class="row-actions">
         <button class="btn-small" id="quickSelectBtn">✨ Analyze Host Text</button>
-        <button class="btn-small" id="quickCalcBtn">🧮 Try Calculator</button>
-        <button class="btn-small" id="quickVaultBtn">📋 Open Vault</button>
+        <button class="btn-small" id="quickSnipBtn">⚡ Snippets (/signature)</button>
+        <button class="btn-small" id="quickNotesBtn">📝 Notes &amp; Flashcards</button>
+        <button class="btn-small" id="quickCapsBtn">⋯ Browse ${CAPABILITIES_CATALOG.length} Capabilities</button>
       </div>
     </div>
   `;
   document.getElementById('quickSelectBtn')?.addEventListener('click', openSelectTool);
-  document.getElementById('quickCalcBtn')?.addEventListener('click', openCalculatorTool);
-  document.getElementById('quickVaultBtn')?.addEventListener('click', openVaultTool);
-}
-
-function escapeHtml(s) {
-  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  document.getElementById('quickSnipBtn')?.addEventListener('click', openSnippetsTool);
+  document.getElementById('quickNotesBtn')?.addEventListener('click', openNotesTool);
+  document.getElementById('quickCapsBtn')?.addEventListener('click', openMoreDrawer);
 }
 
 function getSelectedOrAllText() {
@@ -114,14 +124,21 @@ function getSelectedOrAllText() {
 
 function applyTextToHost(newText, operationType, selectionInfo) {
   const beforeFull = hostInput.value;
-  let afterFull;
-  if (selectionInfo?.isSelection) {
-    afterFull = beforeFull.slice(0, selectionInfo.start) + newText + beforeFull.slice(selectionInfo.end);
-  } else {
-    afterFull = newText;
-  }
+  const afterFull = selectionInfo?.isSelection
+    ? beforeFull.slice(0, selectionInfo.start) + newText + beforeFull.slice(selectionInfo.end)
+    : newText;
   undoMgr.record({ operationType, beforeText: beforeFull, afterText: afterFull });
   hostInput.value = afterFull;
+}
+
+function insertAtCursor(text) {
+  const start = hostInput.selectionStart;
+  const end = hostInput.selectionEnd;
+  const before = hostInput.value;
+  const after = before.slice(0, start) + text + before.slice(end);
+  undoMgr.record({ operationType: 'INSERT', beforeText: before, afterText: after });
+  hostInput.value = after;
+  hostInput.selectionStart = hostInput.selectionEnd = start + text.length;
 }
 
 function openSelectTool() {
@@ -140,8 +157,7 @@ function openSelectTool() {
     <div class="card">
       <div><strong>Detected Object:</strong> <code>${obj.type}</code> (${sel.isSelection ? 'selection' : 'full field'})</div>
       <div class="row-actions">
-        ${recs.top3.map((a) => `<button class="btn-small action-run" data-action="${a.id}">${a.label}</button>`).join('')}
-        ${recs.all.slice(3).map((a) => `<button class="btn-small action-run" data-action="${a.id}">${a.label}</button>`).join('')}
+        ${recs.all.map((a) => `<button class="btn-small action-run" data-action="${a.id}">${a.label}</button>`).join('')}
       </div>
       <div id="transformPreview" style="margin-top:10px"></div>
     </div>
@@ -171,12 +187,8 @@ function openSelectTool() {
           <button class="btn-small" id="copyResultBtn">Copy</button>
         </div>
       `;
-      document.getElementById('applyReplaceBtn')?.addEventListener('click', () => {
-        applyTextToHost(res.text, actionId, sel);
-      });
-      document.getElementById('copyResultBtn')?.addEventListener('click', () => {
-        navigator.clipboard?.writeText(res.text);
-      });
+      document.getElementById('applyReplaceBtn')?.addEventListener('click', () => applyTextToHost(res.text, actionId, sel));
+      document.getElementById('copyResultBtn')?.addEventListener('click', () => navigator.clipboard?.writeText(res.text));
     });
   });
 }
@@ -192,10 +204,10 @@ function openCalculatorTool() {
         <button id="calcRunBtn" class="btn-primary btn-small">Solve</button>
       </div>
       <div class="row-actions">
-        <input id="unitVal" type="number" value="100" style="width:80px" />
-        <input id="unitFrom" type="text" value="c" style="width:55px" />
+        <input id="unitVal" type="number" value="100" style="width:75px" />
+        <input id="unitFrom" type="text" value="c" style="width:50px" />
         <span>→</span>
-        <input id="unitTo" type="text" value="f" style="width:55px" />
+        <input id="unitTo" type="text" value="f" style="width:50px" />
         <button id="unitRunBtn" class="btn-small">Convert</button>
       </div>
       <div id="calcOutput" style="margin-top:8px"></div>
@@ -208,7 +220,7 @@ function openCalculatorTool() {
       const res = expr.includes('=') ? solveLinearEquation(expr) : evaluateExpression(expr);
       const val = res.solution !== undefined ? `x = ${res.solution}` : String(res.value);
       out.innerHTML = `<div><strong>${escapeHtml(val)}</strong></div><div style="font-size:12px;color:var(--muted)">${res.steps.map(escapeHtml).join(' | ')}</div>
-      <div class="row-actions"><button class="btn-small" id="insertCalcBtn">Insert into Host</button></div>`;
+      <div class="row-actions"><button class="btn-small" id="insertCalcBtn">Insert</button></div>`;
       document.getElementById('insertCalcBtn')?.addEventListener('click', () => insertAtCursor(val));
     } catch (e) {
       out.innerHTML = `<span class="badge badge-warn">${escapeHtml(e.message)}</span>`;
@@ -238,10 +250,10 @@ function openTranslateTool() {
   rwCanvas.innerHTML = `
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center">
-        <strong>Omni Translate Composer</strong>
+        <strong>Septante Translate Composer</strong>
         <button id="swapLangBtn" class="btn-small">${translator.sourceLang.toUpperCase()} ↔ ${translator.targetLang.toUpperCase()}</button>
       </div>
-      <textarea id="trSource" rows="2" placeholder="Type source text here (kept separate from host field)...">${escapeHtml(translator.sourceBuffer || 'Hello, thank you')}</textarea>
+      <textarea id="trSource" rows="2" placeholder="Source buffer (kept separate from host field)...">${escapeHtml(translator.sourceBuffer || 'Hello, thank you')}</textarea>
       <div id="trTarget" style="padding:8px;background:var(--surface-2);border-radius:6px;margin-top:6px"></div>
       <div class="row-actions">
         <button id="insertTrBtn" class="btn-primary btn-small">Insert Translation</button>
@@ -256,10 +268,7 @@ function openTranslateTool() {
     tgtEl.textContent = res.targetBuffer;
   };
   srcEl.addEventListener('input', refresh);
-  document.getElementById('swapLangBtn').addEventListener('click', () => {
-    translator.swapLanguages();
-    openTranslateTool();
-  });
+  document.getElementById('swapLangBtn').addEventListener('click', () => { translator.swapLanguages(); openTranslateTool(); });
   document.getElementById('insertTrBtn').addEventListener('click', () => insertAtCursor(translator.targetBuffer));
   refresh();
 }
@@ -280,7 +289,8 @@ function openVaultTool() {
         <div class="row-actions">
           <button class="btn-small v-insert" data-id="${c.clip_id}">Insert</button>
           <button class="btn-small v-pin" data-id="${c.clip_id}">${c.is_pinned ? 'Unpin' : 'Pin'}</button>
-          <button class="btn-small v-docx" data-id="${c.clip_id}">Export .docx</button>
+          <button class="btn-small v-exp" data-fmt="docx" data-id="${c.clip_id}">.docx</button>
+          <button class="btn-small v-exp" data-fmt="markdown" data-id="${c.clip_id}">.md</button>
         </div>
       </div>
     `).join('') || '<div style="color:var(--muted)">No matching clips.</div>';
@@ -293,95 +303,137 @@ function openVaultTool() {
       vault.togglePin(b.dataset.id);
       renderList(document.getElementById('vaultSearch').value);
     }));
-    listEl.querySelectorAll('.v-docx').forEach((b) => b.addEventListener('click', () => {
+    listEl.querySelectorAll('.v-exp').forEach((b) => b.addEventListener('click', () => {
       const c = vault.clips.find((x) => x.clip_id === b.dataset.id);
-      if (c) downloadDocx(c.title, [c]);
+      if (c) downloadExport(b.dataset.fmt, c.title, [c]);
     }));
   };
 
   rwCanvas.innerHTML = `
     <div class="card">
-      <div style="display:flex;gap:8px;align-items:center">
-        <input id="vaultSearch" type="text" placeholder="Search clips by title, body, tags..." style="flex:1" />
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+        <input id="vaultSearch" type="text" placeholder="Search clips..." style="flex:1" />
         <button id="exportAllDocxBtn" class="btn-primary btn-small">Export All .docx</button>
+        <button id="exportAllCsvBtn" class="btn-small">.csv</button>
+        <button id="exportAllJsonBtn" class="btn-small">.json</button>
       </div>
       <div id="vaultList"></div>
     </div>
   `;
   document.getElementById('vaultSearch').addEventListener('input', (e) => renderList(e.target.value));
-  document.getElementById('exportAllDocxBtn').addEventListener('click', () => {
-    downloadDocx('OmniType Vault Export', vault.search(''));
-  });
+  document.getElementById('exportAllDocxBtn').addEventListener('click', () => downloadExport('docx', 'Septante_Vault', vault.search('')));
+  document.getElementById('exportAllCsvBtn').addEventListener('click', () => downloadExport('csv', 'Septante_Vault', vault.search('')));
+  document.getElementById('exportAllJsonBtn').addEventListener('click', () => downloadExport('json', 'Septante_Vault', vault.search('')));
   renderList('');
 }
 
-function downloadDocx(title, clips) {
-  const bytes = generateDocx({ title, clips });
-  const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+function downloadExport(format, title, clips) {
+  const out = exportClips(format, { title, clips });
+  const blob = new Blob([out.data], { type: out.mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `${title.replace(/[^a-z0-9_-]+/gi, '_')}.docx`;
+  a.download = `${title.replace(/[^a-z0-9_-]+/gi, '_')}.${out.ext}`;
   a.click();
   URL.revokeObjectURL(url);
 }
 
-function openDictionaryTool() {
+function openVoiceTool() {
+  const policy = getPolicy();
   book.setWindowState('expanded');
   renderWindowChrome();
-  const sel = getSelectedOrAllText().text.split(/\s+/)[0] || 'omnitype';
-  const entry = lookupDictionary(sel);
+  if (policy.restrictedMode) {
+    rwCanvas.innerHTML = `<div class="card">${escapeHtml(policy.reason)}</div>`;
+    return;
+  }
   rwCanvas.innerHTML = `
     <div class="card">
-      <strong>${escapeHtml(entry.word)}</strong> <span style="color:var(--muted)">${escapeHtml(entry.pos)} ${escapeHtml(entry.ipa || '')}</span>
-      <p>${escapeHtml(entry.def)}</p>
-      ${entry.synonyms.length ? `<div>Synonyms: ${entry.synonyms.map(escapeHtml).join(', ')}</div>` : ''}
+      <strong>Septante Voice &amp; Audio</strong>
+      <p style="font-size:12px;color:var(--muted)">Explicit activation only. Zero audio retention after transcript. Android checks <code>SpeechRecognizer.isOnDeviceRecognitionAvailable()</code>; iOS uses Companion / Dictation fallback.</p>
+      <div class="row-actions">
+        <button id="simVoiceDictateBtn" class="btn-primary btn-small">🎙️ Simulate Dictation</button>
+        <button id="simVoiceCmdBtn" class="btn-small">⚡ Voice Command ("new paragraph")</button>
+      </div>
     </div>
   `;
+  document.getElementById('simVoiceDictateBtn')?.addEventListener('click', () => insertAtCursor('Dictated via Septante Voice. '));
+  document.getElementById('simVoiceCmdBtn')?.addEventListener('click', () => insertAtCursor('\n\n'));
 }
 
-function openSkillsTool() {
+function openSnippetsTool() {
   book.setWindowState('expanded');
   renderWindowChrome();
-  const manifest = {
-    id: 'builtin.polish-and-translate-fr',
-    name: 'Polish & Translate to French',
-    version: '1.0.0',
-    description: 'Proofreads text locally and translates to French.',
-    author: 'OmniType',
-    license: 'MIT',
-    input_types: ['sentence'],
-    output_type: 'translation',
-    permissions: ['text.read_selection', 'text.transform'],
-    local_only: true,
-    steps: [{ action: 'PROOFREAD' }, { action: 'TRANSLATE', options: { sourceLang: 'en', targetLang: 'fr' } }],
-  };
-  const sel = getSelectedOrAllText();
-  const res = executeSkill(manifest, sel.text, ['text.read_selection', 'text.transform']);
   rwCanvas.innerHTML = `
     <div class="card">
-      <strong>Skill: ${escapeHtml(manifest.name)}</strong>
-      <div style="font-size:12px;color:var(--muted)">Local-only • Steps: ${res.trace.map((t) => t.action).join(' → ')}</div>
-      <div style="margin-top:8px;padding:8px;background:var(--surface-2);border-radius:6px">${escapeHtml(res.output)}</div>
+      <strong>Snippets &amp; Dynamic Variables</strong>
+      <div class="row-actions">
+        ${snippets.snippets.map((s) => `<button class="btn-small snip-pick" data-sc="${escapeHtml(s.shortcut)}">${escapeHtml(s.shortcut)} (${escapeHtml(s.title)})</button>`).join('')}
+      </div>
+      <div id="snipPreview" style="margin-top:8px"></div>
     </div>
   `;
+  rwCanvas.querySelectorAll('.snip-pick').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const res = snippets.renderPreview(btn.dataset.sc, { name: 'Camille', email: 'camille@septante.ai' });
+      document.getElementById('snipPreview').innerHTML = `
+        <pre style="white-space:pre-wrap;background:var(--surface-2);padding:8px;border-radius:6px">${escapeHtml(res.rendered)}</pre>
+        <button id="insertSnipBtn" class="btn-primary btn-small">Insert Snippet</button>
+      `;
+      document.getElementById('insertSnipBtn')?.addEventListener('click', () => insertAtCursor(res.rendered));
+    });
+  });
+}
+
+function openNotesTool() {
+  book.setWindowState('expanded');
+  renderWindowChrome();
+  rwCanvas.innerHTML = `
+    <div class="card">
+      <strong>Quick Notes &amp; Flashcards</strong>
+      <div class="row-actions">
+        <input id="quickNoteInput" type="text" placeholder="Save a quick note..." style="flex:1" />
+        <button id="addNoteBtn" class="btn-primary btn-small">Save Note</button>
+      </div>
+      <div id="notesList" style="margin-top:8px">${notesStore.notes.map((n) => `<div class="card">${escapeHtml(n.body)}</div>`).join('') || '<span style="color:var(--muted)">No notes yet.</span>'}</div>
+    </div>
+  `;
+  document.getElementById('addNoteBtn')?.addEventListener('click', () => {
+    const val = document.getElementById('quickNoteInput').value.trim();
+    if (val) { notesStore.addNote({ body: val }); openNotesTool(); }
+  });
 }
 
 function openMoreDrawer() {
   book.setWindowState('expanded');
   renderWindowChrome();
+  const cats = getCapabilityCategories();
   rwCanvas.innerHTML = `
     <div class="card">
-      <input id="capSearch" type="text" placeholder="Search capabilities (e.g. French, math, privacy, export)..." style="width:100%" />
-      <div id="capResults" class="row-actions"></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+        <strong>Septante Capabilities Directory (${CAPABILITIES_CATALOG.length} Tools)</strong>
+        <select id="capCatSelect">
+          <option value="">All Categories (${CAPABILITIES_CATALOG.length})</option>
+          ${cats.map((c) => `<option value="${escapeHtml(c.category)}">${escapeHtml(c.category)} (${c.count})</option>`).join('')}
+        </select>
+      </div>
+      <input id="capSearch" type="text" placeholder="Search 226+ features (e.g. French, math, undo, privacy, invoice, RTL)..." style="width:100%" />
+      <div id="capResults" style="margin-top:8px;display:flex;flex-direction:column;gap:4px"></div>
     </div>
   `;
-  const renderCaps = (q) => {
-    const items = searchCapabilities(q);
-    document.getElementById('capResults').innerHTML = items.map((a) => `<span class="badge badge-ok">${escapeHtml(a.label)} (${a.category})</span>`).join('');
+  const renderCaps = () => {
+    const q = document.getElementById('capSearch').value;
+    const cat = document.getElementById('capCatSelect').value || null;
+    const items = searchAllCapabilities(q, cat).slice(0, 40);
+    document.getElementById('capResults').innerHTML = items.map((c) => `
+      <div style="display:flex;justify-content:space-between;padding:4px 6px;background:var(--surface-2);border-radius:6px;font-size:12px">
+        <span><strong>${escapeHtml(c.name)}</strong> — <span style="color:var(--muted)">${escapeHtml(c.painPointSolved)}</span></span>
+        <span class="badge badge-ok">${escapeHtml(c.category)}</span>
+      </div>
+    `).join('');
   };
-  document.getElementById('capSearch').addEventListener('input', (e) => renderCaps(e.target.value));
-  renderCaps('');
+  document.getElementById('capSearch').addEventListener('input', renderCaps);
+  document.getElementById('capCatSelect').addEventListener('change', renderCaps);
+  renderCaps();
 }
 
 function openPrivacyDashboard() {
@@ -389,37 +441,20 @@ function openPrivacyDashboard() {
   renderWindowChrome();
   rwCanvas.innerHTML = `
     <div class="card">
-      <strong>Privacy &amp; Trust Dashboard</strong>
+      <strong>Septante Privacy &amp; Trust Dashboard</strong>
       <p style="font-size:13px;color:var(--muted)">Mode: <code>${privacyState.mode}</code> • Telemetry Opt-In: <code>${privacyState.telemetryOptIn}</code> • Raw text logging: <strong>NEVER</strong></p>
       <div class="row-actions">
         <button id="clearVaultBtn" class="btn-small">Clear Clipboard Vault</button>
       </div>
     </div>
   `;
-  document.getElementById('clearVaultBtn')?.addEventListener('click', () => {
-    vault.clearAll();
-    openPrivacyDashboard();
-  });
-}
-
-function insertAtCursor(text) {
-  const start = hostInput.selectionStart;
-  const end = hostInput.selectionEnd;
-  const before = hostInput.value;
-  const after = before.slice(0, start) + text + before.slice(end);
-  undoMgr.record({ operationType: 'INSERT', beforeText: before, afterText: after });
-  hostInput.value = after;
-  hostInput.selectionStart = hostInput.selectionEnd = start + text.length;
+  document.getElementById('clearVaultBtn')?.addEventListener('click', () => { vault.clearAll(); openPrivacyDashboard(); });
 }
 
 function renderSuggestions() {
-  if (suggestionsCollapsed) {
-    suggestionChips.innerHTML = '<span style="font-size:12px;color:var(--muted)">Suggestions collapsed</span>';
-    return;
-  }
   const policy = getPolicy();
   if (policy.restrictedMode) {
-    suggestionChips.innerHTML = '<span style="font-size:12px;color:var(--danger)">Suggestions disabled in password field</span>';
+    suggestionChips.innerHTML = '<span style="font-size:11px;color:var(--danger)">Password Mode</span>';
     return;
   }
   const list = typing.getSuggestions(currentWordBuffer, policy);
@@ -509,7 +544,65 @@ function handleKeyPress(k) {
   renderSuggestions();
 }
 
-// Wire controls
+// Independent Toolbar Collapse Controls
+toggleTb1Btn.addEventListener('click', () => {
+  tb1Collapsed = !tb1Collapsed;
+  toolbar1.classList.toggle('hidden', tb1Collapsed);
+  toggleTb1Btn.textContent = tb1Collapsed ? '▸ Toolbar 1 (Undo & Edit)' : '▾ Toolbar 1 (Undo & Edit)';
+});
+toggleTb2Btn.addEventListener('click', () => {
+  tb2Collapsed = !tb2Collapsed;
+  toolbar2.classList.toggle('hidden', tb2Collapsed);
+  toggleTb2Btn.textContent = tb2Collapsed ? '▸ Toolbar 2 (7 Tools • Septante AI)' : '▾ Toolbar 2 (7 Tools • Septante AI)';
+});
+
+// Toolbar 1 Buttons (Undo, Redo, Cursor, Word Delete, Select All)
+document.getElementById('tbUndoBtn').addEventListener('click', () => {
+  const u = undoMgr.undo();
+  if (u) hostInput.value = u.restoredText;
+});
+document.getElementById('tbRedoBtn').addEventListener('click', () => {
+  const r = undoMgr.redo();
+  if (r) hostInput.value = r.appliedText;
+});
+document.getElementById('tbCursorLeftBtn').addEventListener('click', () => {
+  const p = Math.max(0, hostInput.selectionStart - 1);
+  hostInput.focus();
+  hostInput.selectionStart = hostInput.selectionEnd = p;
+});
+document.getElementById('tbCursorRightBtn').addEventListener('click', () => {
+  const p = Math.min(hostInput.value.length, hostInput.selectionStart + 1);
+  hostInput.focus();
+  hostInput.selectionStart = hostInput.selectionEnd = p;
+});
+document.getElementById('tbDelWordBtn').addEventListener('click', () => {
+  const pos = hostInput.selectionStart;
+  const before = hostInput.value.slice(0, pos);
+  const trimmed = before.replace(/\S+\s*$/, '');
+  undoMgr.record({ operationType: 'DELETE_WORD', beforeText: hostInput.value, afterText: trimmed + hostInput.value.slice(pos) });
+  hostInput.value = trimmed + hostInput.value.slice(pos);
+  hostInput.selectionStart = hostInput.selectionEnd = trimmed.length;
+});
+document.getElementById('tbSelectAllBtn').addEventListener('click', () => {
+  hostInput.focus();
+  hostInput.select();
+});
+
+// Toolbar 2 (7 Tools with Septante AI in 4th center slot)
+document.querySelectorAll('#toolbar2 .dock-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const tool = btn.dataset.tool;
+    if (tool === 'translate') openTranslateTool();
+    else if (tool === 'clipboard') openVaultTool();
+    else if (tool === 'select') openSelectTool();
+    else if (tool === 'septante-ai') { book.setWindowState('expanded'); renderWelcome(); }
+    else if (tool === 'calculator') openCalculatorTool();
+    else if (tool === 'voice') openVoiceTool();
+    else if (tool === 'more') openMoreDrawer();
+  });
+});
+
+// Topbar & Result Window Controls
 fieldTypeSelect.addEventListener('change', updatePolicyUI);
 document.getElementById('themeToggle').addEventListener('click', () => {
   document.body.classList.toggle('theme-light');
@@ -521,49 +614,33 @@ document.getElementById('saveClipBtn').addEventListener('click', () => {
   const res = vault.saveClip({ content: hostInput.value, sourceCaptureMethod: 'manual' });
   if (res.saved) openVaultTool();
 });
-
 document.getElementById('expandBtn').addEventListener('click', () => { book.expandStep(); renderWindowChrome(); });
 document.getElementById('collapseBtn').addEventListener('click', () => { book.collapseStep(); renderWindowChrome(); });
 document.getElementById('closeWindowBtn').addEventListener('click', () => { book.setWindowState('minimized'); renderWindowChrome(); });
 document.getElementById('reopenWindowBtn').addEventListener('click', () => { book.setWindowState('expanded'); renderWindowChrome(); });
 document.getElementById('prevDiscBtn').addEventListener('click', () => { book.swipeRight(); renderWelcome(); });
 document.getElementById('nextDiscBtn').addEventListener('click', () => { book.swipeLeft(); renderWelcome(); });
-document.getElementById('toggleSuggestionsBtn').addEventListener('click', () => {
-  suggestionsCollapsed = !suggestionsCollapsed;
-  renderSuggestions();
-});
 
 document.getElementById('followupSendBtn').addEventListener('click', () => {
   const q = followupInput.value.trim();
   if (!q) return;
   followupInput.value = '';
+  if (q.startsWith('/')) {
+    const prev = snippets.renderPreview(q, { name: 'Camille', email: 'camille@septante.ai' });
+    book.addMessage({ role: 'assistant', content: `Snippet Preview (${q}):\n${prev.rendered}` });
+    renderWelcome();
+    return;
+  }
   book.addMessage({ role: 'user', content: q });
   let reply;
   try {
     const res = q.includes('=') ? solveLinearEquation(q) : evaluateExpression(q);
     reply = res.solution !== undefined ? `x = ${res.solution}\n${res.steps.join('\n')}` : `${res.value}\n${res.steps.join('\n')}`;
   } catch {
-    reply = `Local Omni Assistant received: "${q}". (Offline mode active — use Select, Translate, Calc, or Vault tools for deterministic actions.)`;
+    reply = `Septante AI (local): "${q}" — use Select, Translate, Calc, Vault, or 226+ Tools for deterministic execution.`;
   }
   book.addMessage({ role: 'assistant', content: reply });
   renderWelcome();
-});
-
-document.querySelectorAll('.dock-btn').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    const tool = btn.dataset.tool;
-    if (tool === 'select') openSelectTool();
-    else if (tool === 'calculator') openCalculatorTool();
-    else if (tool === 'translate') openTranslateTool();
-    else if (tool === 'clipboard') openVaultTool();
-    else if (tool === 'dictionary') openDictionaryTool();
-    else if (tool === 'skills') openSkillsTool();
-    else if (tool === 'more') openMoreDrawer();
-    else if (tool === 'undo') {
-      const u = undoMgr.undo();
-      if (u) hostInput.value = u.restoredText;
-    }
-  });
 });
 
 updatePolicyUI();

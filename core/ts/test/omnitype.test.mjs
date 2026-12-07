@@ -12,6 +12,11 @@ import { generateDocx } from '../src/docx.mjs';
 import { TypingEngine } from '../src/typing_engine.mjs';
 import { scrubTelemetry } from '../src/privacy.mjs';
 import { executeSkill } from '../src/skills.mjs';
+import { SnippetManager } from '../src/snippets.mjs';
+import { NotesAndStudyStore } from '../src/notes_study.mjs';
+import { calculateLoan, splitBill, calculateMargin, dateDifferenceDays } from '../src/utilities.mjs';
+import { exportClips } from '../src/exporters.mjs';
+import { CAPABILITIES_CATALOG, searchAllCapabilities } from '../src/capabilities_catalog.mjs';
 
 test('Context Engine: password field triggers restricted mode', () => {
   const policy = getFieldPolicy('password');
@@ -177,4 +182,30 @@ test('Privacy Scrubber & Skills Executor', () => {
   const ok = executeSkill(manifest, 'hello', ['text.read_selection']);
   assert.equal(ok.status, 'completed');
   assert.equal(ok.output, 'bonjour');
+});
+
+test('Snippets, Notes/Flashcards, Finance/Date Utilities, Exporters & 150+ Capabilities Catalog', () => {
+  const snips = new SnippetManager();
+  const preview = snips.renderPreview('/signature', { name: 'Camille', email: 'c@septante.ai' });
+  assert.equal(preview.valid, true);
+  assert.ok(preview.rendered.includes('Camille'));
+
+  const store = new NotesAndStudyStore();
+  store.addNote({ title: 'Sprint', body: 'Ship Septante v1 dual toolbars', tags: ['v1'] });
+  assert.equal(store.searchNotes('Septante').length, 1);
+  const fc = store.createFlashcard({ front: 'ephemeral', back: 'short-lived' });
+  assert.equal(store.reviewFlashcard(fc.card_id, 5).reviews, 1);
+
+  assert.equal(calculateLoan({ principal: 1200, annualRatePercent: 0, months: 12 }).monthlyPayment, 100);
+  assert.equal(splitBill({ total: 100, tipPercent: 20, people: 4 }).perPerson, 30);
+  assert.equal(calculateMargin({ cost: 60, price: 100 }).marginPercent, 40);
+  assert.equal(dateDifferenceDays('2026-12-01', '2026-12-08').days, 7);
+
+  const md = exportClips('markdown', { title: 'Test', clips: [{ title: 'A', content: 'Body', collection: 'Notes', tags: [] }] });
+  assert.ok(md.data.includes('# Test'));
+  const csv = exportClips('csv', { title: 'Test', clips: [{ title: 'A', content: 'Body', collection: 'Notes', tags: ['t1'] }] });
+  assert.ok(csv.data.includes('title,collection,tags,created_at,content'));
+
+  assert.ok(CAPABILITIES_CATALOG.length >= 220, `Expected >= 220 capabilities, got ${CAPABILITIES_CATALOG.length}`);
+  assert.ok(searchAllCapabilities('Septante AI').length >= 1);
 });

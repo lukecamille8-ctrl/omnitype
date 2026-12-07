@@ -3,17 +3,17 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>OmniType — Type. Think. Do.</title>
+  <title>Septante v1 — Powered by Septante AI</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body class="theme-dark">
   <div class="app-shell">
     <header class="topbar">
       <div class="brand">
-        <span class="omni-mark">⌘</span>
+        <span class="omni-mark">S7</span>
         <div>
-          <h1>OmniType</h1>
-          <p class="subtitle">Type. Think. Do. — Interactive Keyboard &amp; Result Window Simulator</p>
+          <h1>Septante v1 <span class="brand-tag">+ Septante AI</span></h1>
+          <p class="subtitle">Type. Think. Do. — Dual Collapsible Toolbars • 226+ Capabilities</p>
         </div>
       </div>
       <div class="topbar-controls">
@@ -26,8 +26,8 @@
             <option value="password">Password (Restricted)</option>
           </select>
         </label>
-        <button id="themeToggle" class="btn-secondary">Toggle Light/Dark</button>
-        <button id="privacyBtn" class="btn-secondary">Privacy Dashboard</button>
+        <button id="themeToggle" class="btn-secondary">Light / Dark</button>
+        <button id="privacyBtn" class="btn-secondary">Privacy</button>
       </div>
     </header>
 
@@ -37,31 +37,31 @@
         <span>Host Application Field</span>
         <span id="policyBadge" class="badge badge-ok">Local-First Active</span>
       </div>
-      <textarea id="hostInput" rows="5" placeholder="Type here with the OmniType keyboard below, or highlight any text (e.g. 'Hey, pls recieve teh $500 report on 2026-12-31 asap') to trigger Omni Select...">Hey, pls recieve teh $500 report on 2026-12-31 asap. Also visit https://example.com?utm_source=test</textarea>
+      <textarea id="hostInput" rows="4" placeholder="Type with Septante v1 below, or highlight text to trigger Septante AI...">Hey, pls recieve teh $500 report on 2026-12-31 asap. Also visit https://example.com?utm_source=test</textarea>
       <div class="host-actions">
         <button id="selectSampleBtn" class="btn-small">Select All &amp; Analyze</button>
-        <button id="saveClipBtn" class="btn-small">Save to Clipboard Vault</button>
+        <button id="saveClipBtn" class="btn-small">Save to Vault</button>
         <span id="autocorrectNotice" class="autocorrect-notice hidden"></span>
       </div>
     </section>
 
-    <!-- OmniType Keyboard + Integrated Result Window -->
-    <section class="keyboard-container" aria-label="OmniType Keyboard">
-      <!-- Omni Result Window (Section 3) -->
-      <div id="resultWindow" class="result-window state-expanded" role="region" aria-label="Omni Result Window">
-        <div id="windowHandle" class="window-handle" title="Drag or use buttons to resize Result Window">
+    <!-- Septante v1 Keyboard + Septante AI Result Window -->
+    <section class="keyboard-container" aria-label="Septante v1 Keyboard">
+      <!-- Septante AI Result Window -->
+      <div id="resultWindow" class="result-window state-expanded" role="region" aria-label="Septante AI Result Window">
+        <div id="windowHandle" class="window-handle" title="Resize Septante AI Result Window">
           <span class="handle-bar"></span>
           <div class="handle-buttons">
             <button id="collapseBtn" class="icon-btn" title="Collapse Window">▼</button>
             <button id="expandBtn" class="icon-btn" title="Expand Window">▲</button>
-            <button id="closeWindowBtn" class="icon-btn" title="Close Window">✕</button>
+            <button id="closeWindowBtn" class="icon-btn" title="Minimize Window">✕</button>
           </div>
         </div>
 
         <div class="rw-topbar">
           <div class="rw-title-group">
-            <span class="omni-pill">OMNI</span>
-            <strong id="rwTitle">Welcome to OmniType</strong>
+            <span class="omni-pill">SEPTANTE AI</span>
+            <strong id="rwTitle">Welcome to Septante v1</strong>
             <span id="rwPrivacyLabel" class="privacy-chip">Local</span>
           </div>
           <div class="rw-nav">
@@ -71,43 +71,46 @@
           </div>
         </div>
 
-        <div id="rwCanvas" class="rw-canvas">
-          <!-- Dynamic Renderer Content -->
-        </div>
+        <div id="rwCanvas" class="rw-canvas"></div>
 
         <div class="rw-followup">
-          <input id="followupInput" type="text" placeholder="Ask Omni, enter math (e.g. 2x + 4 = 10), or custom instruction..." />
+          <input id="followupInput" type="text" placeholder="Ask Septante AI, solve math (2x + 4 = 10), or type /signature..." />
           <button id="followupSendBtn" class="btn-primary">Run</button>
         </div>
       </div>
 
-      <!-- Minimized Reopen Pill -->
       <div id="minimizedBar" class="minimized-bar hidden">
-        <button id="reopenWindowBtn" class="btn-small">⌘ Reopen Omni Result Window</button>
+        <button id="reopenWindowBtn" class="btn-small">✦ Reopen Septante AI Window</button>
       </div>
 
-      <!-- Layer A: Typing Suggestions -->
-      <div class="layer-suggestions-wrap">
-        <div id="suggestionsLayer" class="suggestions-layer">
-          <div id="suggestionChips" class="suggestion-chips"></div>
-          <button id="toggleSuggestionsBtn" class="icon-btn" title="Collapse Suggestions">▾</button>
-        </div>
+      <!-- Independent Toolbar Collapse Controls -->
+      <div class="toolbar-controls-strip">
+        <button id="toggleTb1Btn" class="tb-toggle-btn">▾ Toolbar 1 (Undo &amp; Edit)</button>
+        <button id="toggleTb2Btn" class="tb-toggle-btn">▾ Toolbar 2 (7 Tools • Septante AI)</button>
       </div>
 
-      <!-- Layer B: Omni Dock -->
-      <div id="omniDock" class="omni-dock">
-        <div class="dock-pinned">
-          <button class="dock-btn" data-tool="translate">🌐 Translate</button>
-          <button class="dock-btn" data-tool="calculator">🧮 Calc</button>
-          <button class="dock-btn" data-tool="clipboard">📋 Vault</button>
-          <button class="dock-btn" data-tool="select">✨ Select</button>
-          <button class="dock-btn" data-tool="undo" id="dockUndoBtn">↩ Undo</button>
+      <!-- TOOLBAR 1 (Top): Undo, Redo, Cursor, Select, Word Delete & Suggestions -->
+      <div id="toolbar1" class="toolbar-one">
+        <div class="tb1-actions">
+          <button class="tb1-btn" id="tbUndoBtn" title="Undo">↩ Undo</button>
+          <button class="tb1-btn" id="tbRedoBtn" title="Redo">↪ Redo</button>
+          <button class="tb1-btn" id="tbCursorLeftBtn" title="Cursor Left">◀</button>
+          <button class="tb1-btn" id="tbCursorRightBtn" title="Cursor Right">▶</button>
+          <button class="tb1-btn" id="tbDelWordBtn" title="Delete Word">⌫Word</button>
+          <button class="tb1-btn" id="tbSelectAllBtn" title="Select All">SelAll</button>
         </div>
-        <div class="dock-unpinned">
-          <button class="dock-btn dock-ctx" data-tool="dictionary">📖 Define</button>
-          <button class="dock-btn dock-ctx" data-tool="skills">⚡ Skills</button>
-          <button class="dock-btn" data-tool="more">⋯ More</button>
-        </div>
+        <div id="suggestionChips" class="suggestion-chips"></div>
+      </div>
+
+      <!-- TOOLBAR 2 (Second): 7 Tools with Septante AI in the 4th Center Slot -->
+      <div id="toolbar2" class="toolbar-two" role="toolbar" aria-label="Septante 7-Tool Dock">
+        <button class="dock-btn" data-tool="translate">🌐 Translate</button>
+        <button class="dock-btn" data-tool="clipboard">📋 Vault</button>
+        <button class="dock-btn" data-tool="select">✨ Select</button>
+        <button class="dock-btn dock-ai-center" data-tool="septante-ai">✦ Septante AI</button>
+        <button class="dock-btn" data-tool="calculator">🧮 Calc</button>
+        <button class="dock-btn" data-tool="voice">🎙️ Voice</button>
+        <button class="dock-btn" data-tool="more">⋯ 226+</button>
       </div>
 
       <!-- Native-style Keyboard Keys -->

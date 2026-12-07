@@ -171,31 +171,60 @@ button:hover { border-color: var(--accent); }
 .minimized-bar { padding: 6px 12px; border-bottom: 1px solid var(--border); text-align: center; }
 .hidden { display: none !important; }
 
-.suggestions-layer {
+.toolbar-controls-strip {
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  padding: 6px 10px;
+  gap: 8px;
+  padding: 4px 10px;
+  background: rgba(0, 0, 0, 0.18);
   border-bottom: 1px solid var(--border);
-  min-height: 36px;
 }
-.suggestion-chips { display: flex; gap: 8px; flex: 1; justify-content: space-around; }
-.suggestion-chip {
-  background: transparent; border: none; color: var(--text); font-size: 14px; padding: 4px 10px;
+.tb-toggle-btn {
+  font-size: 11px;
+  padding: 2px 8px;
+  background: transparent;
+  color: var(--muted);
 }
 
-.omni-dock {
+.toolbar-one {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+.tb1-actions { display: flex; gap: 4px; flex-wrap: wrap; }
+.tb1-btn { font-size: 11px; padding: 4px 7px; }
+
+.suggestion-chips { display: flex; gap: 6px; flex: 1; justify-content: flex-end; }
+.suggestion-chip {
+  background: transparent; border: 1px solid transparent; color: var(--lime); font-size: 13px; padding: 3px 8px;
+}
+
+.toolbar-two {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 5px;
   padding: 6px 8px;
   border-bottom: 1px solid var(--border);
-  overflow-x: auto;
 }
-.dock-pinned, .dock-unpinned { display: flex; gap: 6px; }
-.dock-btn { font-size: 12px; padding: 5px 9px; white-space: nowrap; }
-.dock-ctx { border-style: dashed; }
+.dock-btn {
+  font-size: 11px;
+  padding: 6px 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+}
+.dock-ai-center {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+  font-weight: 700;
+}
+.brand-tag { font-size: 13px; color: var(--lime); font-weight: 600; }
 
 .keyboard-keys {
   padding: 8px;

@@ -6,7 +6,7 @@
     android:orientation="vertical"
     android:padding="4dp">
 
-    <!-- Omni Result Window (Section 3) -->
+    <!-- Septante AI Result Window -->
     <LinearLayout
         android:id="@+id/resultWindow"
         android:layout_width="match_parent"
@@ -27,7 +27,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="OMNI • Local"
+                android:text="SEPTANTE AI • Local"
                 android:textColor="#F5F3EE"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -49,27 +49,43 @@
             android:textSize="13sp" />
     </LinearLayout>
 
-    <!-- Layer A: Typing Suggestions -->
+    <!-- Independent Collapse Strip -->
     <LinearLayout
-        android:id="@+id/suggestionsLayer"
         android:layout_width="match_parent"
-        android:layout_height="36dp"
-        android:background="#151E30"
-        android:gravity="center_vertical"
+        android:layout_height="wrap_content"
+        android:background="#0F172A"
         android:orientation="horizontal"
-        android:paddingHorizontal="8dp">
+        android:paddingHorizontal="4dp">
+
+        <Button
+            android:id="@+id/toggleTb1Btn"
+            android:layout_width="0dp"
+            android:layout_height="28dp"
+            android:layout_weight="1"
+            android:text="▾ TB1 Undo/Edit"
+            android:textSize="10sp" />
 
         <TextView
             android:id="@+id/policyStatus"
-            android:layout_width="match_parent"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="OmniType • Local-First"
+            android:paddingHorizontal="6dp"
+            android:text="Septante v1"
             android:textColor="#10B981"
-            android:textSize="12sp" />
+            android:textSize="10sp" />
+
+        <Button
+            android:id="@+id/toggleTb2Btn"
+            android:layout_width="0dp"
+            android:layout_height="28dp"
+            android:layout_weight="1"
+            android:text="▾ TB2 7 Tools"
+            android:textSize="10sp" />
     </LinearLayout>
 
-    <!-- Layer B: Omni Dock -->
+    <!-- TOOLBAR 1 (Top): Undo, Redo, Cursor, Word Delete, Select All -->
     <HorizontalScrollView
+        android:id="@+id/toolbar1"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="#151E30">
@@ -78,37 +94,34 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
-            android:padding="4dp">
+            android:padding="2dp">
 
-            <Button
-                android:id="@+id/dockSelectBtn"
-                android:layout_width="wrap_content"
-                android:layout_height="34dp"
-                android:text="Select"
-                android:textSize="11sp" />
-
-            <Button
-                android:id="@+id/dockCalcBtn"
-                android:layout_width="wrap_content"
-                android:layout_height="34dp"
-                android:text="Calc"
-                android:textSize="11sp" />
-
-            <Button
-                android:id="@+id/dockUndoBtn"
-                android:layout_width="wrap_content"
-                android:layout_height="34dp"
-                android:text="Undo"
-                android:textSize="11sp" />
-
-            <Button
-                android:id="@+id/dockSwitchImeBtn"
-                android:layout_width="wrap_content"
-                android:layout_height="34dp"
-                android:text="Globe"
-                android:textSize="11sp" />
+            <Button android:id="@+id/tbUndoBtn" android:layout_width="wrap_content" android:layout_height="34dp" android:text="Undo" android:textSize="11sp" />
+            <Button android:id="@+id/tbRedoBtn" android:layout_width="wrap_content" android:layout_height="34dp" android:text="Redo" android:textSize="11sp" />
+            <Button android:id="@+id/tbCursorLeftBtn" android:layout_width="wrap_content" android:layout_height="34dp" android:text="◀" android:textSize="11sp" />
+            <Button android:id="@+id/tbCursorRightBtn" android:layout_width="wrap_content" android:layout_height="34dp" android:text="▶" android:textSize="11sp" />
+            <Button android:id="@+id/tbDelWordBtn" android:layout_width="wrap_content" android:layout_height="34dp" android:text="⌫Word" android:textSize="11sp" />
+            <Button android:id="@+id/tbSelectAllBtn" android:layout_width="wrap_content" android:layout_height="34dp" android:text="SelAll" android:textSize="11sp" />
         </LinearLayout>
     </HorizontalScrollView>
+
+    <!-- TOOLBAR 2 (Second): 7 Tools with Septante AI in 4th Center Slot -->
+    <LinearLayout
+        android:id="@+id/toolbar2"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="#151E30"
+        android:orientation="horizontal"
+        android:padding="2dp">
+
+        <Button android:id="@+id/t2TranslateBtn" android:layout_width="0dp" android:layout_height="36dp" android:layout_weight="1" android:text="Tr" android:textSize="10sp" />
+        <Button android:id="@+id/t2VaultBtn" android:layout_width="0dp" android:layout_height="36dp" android:layout_weight="1" android:text="Clip" android:textSize="10sp" />
+        <Button android:id="@+id/t2SelectBtn" android:layout_width="0dp" android:layout_height="36dp" android:layout_weight="1" android:text="Sel" android:textSize="10sp" />
+        <Button android:id="@+id/t2SeptanteAiBtn" android:layout_width="0dp" android:layout_height="36dp" android:layout_weight="1.4" android:backgroundTint="#3B82F6" android:text="AI" android:textColor="#FFFFFF" android:textSize="11sp" android:textStyle="bold" />
+        <Button android:id="@+id/t2CalcBtn" android:layout_width="0dp" android:layout_height="36dp" android:layout_weight="1" android:text="Calc" android:textSize="10sp" />
+        <Button android:id="@+id/t2VoiceBtn" android:layout_width="0dp" android:layout_height="36dp" android:layout_weight="1" android:text="Mic" android:textSize="10sp" />
+        <Button android:id="@+id/t2MoreBtn" android:layout_width="0dp" android:layout_height="36dp" android:layout_weight="1" android:text="226+" android:textSize="10sp" />
+    </LinearLayout>
 
     <!-- Native Key Grid Container -->
     <LinearLayout

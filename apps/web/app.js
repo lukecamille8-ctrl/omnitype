@@ -13,6 +13,7 @@ import { lookupDictionary, runLocalTransform } from '/core/ts/src/transform.mjs'
 import { SnippetManager } from '/core/ts/src/snippets.mjs';
 import { NotesAndStudyStore } from '/core/ts/src/notes_study.mjs';
 import { CAPABILITIES_CATALOG, searchAllCapabilities, getCapabilityCategories } from '/core/ts/src/capabilities_catalog.mjs';
+import { convertCase, countTextStats, deduplicateLines, cleanWhitespace, maskSensitivePII } from '/core/ts/src/extra_tools.mjs';
 
 const hostInput = document.getElementById('hostInput');
 const fieldTypeSelect = document.getElementById('fieldTypeSelect');
@@ -31,6 +32,35 @@ const toolbar1 = document.getElementById('toolbar1');
 const toolbar2 = document.getElementById('toolbar2');
 const toggleTb1Btn = document.getElementById('toggleTb1Btn');
 const toggleTb2Btn = document.getElementById('toggleTb2Btn');
+const hapticsSelect = document.getElementById('hapticsSelect');
+
+let audioCtx = null;
+function triggerHaptic(kind = 'tap', el = null) {
+  const level = hapticsSelect?.value || 'medium';
+  if (level === 'off') return;
+  const durations = {
+    light: { tap: 6, ai: [10, 20, 12], long: 14 },
+    medium: { tap: 14, ai: [14, 24, 18], long: 26 },
+    strong: { tap: 26, ai: [22, 28, 28], long: 40 },
+  };
+  const pat = durations[level]?.[kind] ?? 12;
+  if (navigator.vibrate) navigator.vibrate(pat);
+  if (el) {
+    el.classList.add('haptic-pulse');
+    setTimeout(() => el.classList.remove('haptic-pulse'), 90);
+  }
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.frequency.value = kind === 'ai' ? 520 : kind === 'long' ? 280 : 380;
+    gain.gain.value = level === 'light' ? 0.015 : level === 'strong' ? 0.045 : 0.025;
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + 0.018);
+  } catch { /* audio blocked until user gesture */ }
+}
 
 const book = new DiscussionBook();
 const vault = new ClipboardVault({ defaultRetention: '30d' });
@@ -425,15 +455,51 @@ function openMoreDrawer() {
     const cat = document.getElementById('capCatSelect').value || null;
     const items = searchAllCapabilities(q, cat).slice(0, 40);
     document.getElementById('capResults').innerHTML = items.map((c) => `
-      <div style="display:flex;justify-content:space-between;padding:4px 6px;background:var(--surface-2);border-radius:6px;font-size:12px">
+      <button class="cap-run-item" data-cap-id="${escapeHtml(c.id)}" style="display:flex;justify-content:space-between;align-items:center;padding:6px 8px;background:var(--surface-2);border-radius:6px;font-size:12px;text-align:left;width:100%">
         <span><strong>${escapeHtml(c.name)}</strong> — <span style="color:var(--muted)">${escapeHtml(c.painPointSolved)}</span></span>
         <span class="badge badge-ok">${escapeHtml(c.category)}</span>
-      </div>
+      </button>
     `).join('');
+    document.querySelectorAll('.cap-run-item').forEach((btn) => {
+      btn.addEventListener('click', () => runCapabilityById(btn.dataset.capId));
+    });
   };
   document.getElementById('capSearch').addEventListener('input', renderCaps);
   document.getElementById('capCatSelect').addEventListener('change', renderCaps);
   renderCaps();
+}
+
+function runCapabilityById(capId) {
+  triggerHaptic('ai');
+  const sel = getSelectedOrAllText();
+  if (capId.startsWith('tr_')) return openTranslateTool();
+  if (capId.startsWith('clip_')) return openVaultTool();
+  if (capId.startsWith('math_') || capId.startsWith('fin_') || capId.startsWith('time_')) return openCalculatorTool();
+  if (capId.startsWith('voice_')) return openVoiceTool();
+  if (capId.startsWith('snip_')) return openSnippetsTool();
+  if (capId.startsWith('priv_')) return openPrivacyDashboard();
+  if (capId === 'pain_case_converter') {
+    applyTextToHost(convertCase(sel.text, 'title'), 'CASE_TITLE', sel);
+    return openSelectTool();
+  }
+  if (capId === 'pain_word_char_count') {
+    const st = countTextStats(sel.text);
+    rwCanvas.innerHTML = `<div class="card"><strong>Word &amp; Character Counter</strong><p>${st.words} words • ${st.chars} chars (${st.charsNoSpaces} no spaces) • ${st.lines} lines • ~${st.readingMinutes} min read</p></div>`;
+    return;
+  }
+  if (capId === 'pain_dedupe_lines') {
+    applyTextToHost(deduplicateLines(sel.text, true), 'DEDUPE_LINES', sel);
+    return;
+  }
+  if (capId === 'pain_strip_whitespace') {
+    applyTextToHost(cleanWhitespace(sel.text), 'CLEAN_WHITESPACE', sel);
+    return;
+  }
+  if (capId === 'priv_redact_pii') {
+    applyTextToHost(maskSensitivePII(sel.text), 'MASK_PII', sel);
+    return;
+  }
+  openSelectTool();
 }
 
 function openPrivacyDashboard() {
@@ -496,8 +562,57 @@ function renderKeyboard() {
     </div>
   `).join('');
 
+const ACCENT_MAP = {
+  e: ['é', 'è', 'ê', 'ë', '€'],
+  a: ['à', 'â', 'ä', 'æ', '@'],
+  c: ['ç', '©'],
+  n: ['ñ'],
+  o: ['ô', 'ö', 'œ', '°'],
+  u: ['ù', 'û', 'ü'],
+  s: ['ß', '$'],
+  i: ['î', 'ï'],
+};
+
+function showAccentPopup(anchorEl, chars) {
+  document.querySelectorAll('.accent-popup').forEach((p) => p.remove());
+  const popup = document.createElement('div');
+  popup.className = 'accent-popup';
+  const rect = anchorEl.getBoundingClientRect();
+  popup.style.left = `${Math.max(8, Math.min(window.innerWidth - 220, rect.left))}px`;
+  popup.style.top = `${Math.max(8, rect.top - 48)}px`;
+  popup.innerHTML = chars.map((ch) => `<button type="button">${escapeHtml(ch)}</button>`).join('');
+  popup.querySelectorAll('button').forEach((b) => {
+    b.addEventListener('click', () => {
+      triggerHaptic('tap', b);
+      insertAtCursor(b.textContent);
+      popup.remove();
+    });
+  });
+  document.body.appendChild(popup);
+  setTimeout(() => document.addEventListener('click', () => popup.remove(), { once: true }), 10);
+}
+
   keyboardKeys.querySelectorAll('.key').forEach((btn) => {
-    btn.addEventListener('click', () => handleKeyPress(btn.dataset.key));
+    let pressTimer = null;
+    let longPressed = false;
+    const key = btn.dataset.key;
+    btn.addEventListener('pointerdown', () => {
+      longPressed = false;
+      if (ACCENT_MAP[key]) {
+        pressTimer = setTimeout(() => {
+          longPressed = true;
+          triggerHaptic('long', btn);
+          showAccentPopup(btn, ACCENT_MAP[key]);
+        }, 380);
+      }
+    });
+    btn.addEventListener('pointerup', () => clearTimeout(pressTimer));
+    btn.addEventListener('pointerleave', () => clearTimeout(pressTimer));
+    btn.addEventListener('click', () => {
+      if (longPressed) return;
+      triggerHaptic('tap', btn);
+      handleKeyPress(key);
+    });
   });
 }
 

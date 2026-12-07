@@ -17,6 +17,7 @@ import { NotesAndStudyStore } from '../src/notes_study.mjs';
 import { calculateLoan, splitBill, calculateMargin, dateDifferenceDays } from '../src/utilities.mjs';
 import { exportClips } from '../src/exporters.mjs';
 import { CAPABILITIES_CATALOG, searchAllCapabilities } from '../src/capabilities_catalog.mjs';
+import { convertCase, countTextStats, deduplicateLines, cleanWhitespace, maskSensitivePII, toRomanNumeral, hexToRgb } from '../src/extra_tools.mjs';
 
 test('Context Engine: password field triggers restricted mode', () => {
   const policy = getFieldPolicy('password');
@@ -208,4 +209,15 @@ test('Snippets, Notes/Flashcards, Finance/Date Utilities, Exporters & 150+ Capab
 
   assert.ok(CAPABILITIES_CATALOG.length >= 220, `Expected >= 220 capabilities, got ${CAPABILITIES_CATALOG.length}`);
   assert.ok(searchAllCapabilities('Septante AI').length >= 1);
+});
+
+test('Extra Pain-Point Solvers: case, stats, dedupe, whitespace, PII mask, roman, hex', () => {
+  assert.equal(convertCase('hello world', 'title'), 'Hello World');
+  assert.equal(convertCase('Hello World', 'slug'), 'hello-world');
+  assert.equal(countTextStats('one two three').words, 3);
+  assert.equal(deduplicateLines('b\na\nb', true), 'a\nb');
+  assert.equal(cleanWhitespace('hi   there\n\n\n\nyo'), 'hi there\n\nyo');
+  assert.equal(maskSensitivePII('mail me at a@b.com'), 'mail me at [EMAIL_REDACTED]');
+  assert.equal(toRomanNumeral(2026), 'MMXXVI');
+  assert.equal(hexToRgb('#3B82F6').css, 'rgb(59, 130, 246)');
 });

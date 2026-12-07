@@ -107,9 +107,9 @@ button:hover { border-color: var(--accent); }
 .keyboard-container {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: 18px;
   overflow: hidden;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 .result-window {
@@ -236,17 +236,36 @@ button:hover { border-color: var(--accent); }
 .key-row { display: flex; gap: 5px; justify-content: center; }
 .key {
   flex: 1;
-  min-height: 44px;
+  min-height: 46px;
   background: var(--key-bg);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-bottom: 2px solid rgba(0, 0, 0, 0.35);
+  border-radius: 10px;
   font-size: 16px;
   font-weight: 500;
   display: grid;
   place-items: center;
+  position: relative;
+  transition: transform 0.06s ease, box-shadow 0.08s ease, background 0.08s ease;
+}
+.key:active, .key.haptic-pulse {
+  transform: scale(0.94);
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.45);
 }
 .key.fn { flex: 1.4; background: var(--key-fn); font-size: 13px; }
 .key.space { flex: 4.5; font-size: 13px; }
+.accent-popup {
+  position: fixed;
+  z-index: 50;
+  background: var(--surface-2);
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  padding: 4px;
+  display: flex;
+  gap: 4px;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+}
+.accent-popup button { min-width: 32px; min-height: 34px; padding: 4px 8px; font-size: 15px; }
 
 .diff-added { background: rgba(16, 185, 129, 0.25); padding: 1px 3px; border-radius: 3px; }
 .diff-removed { background: rgba(239, 68, 68, 0.25); text-decoration: line-through; padding: 1px 3px; border-radius: 3px; }

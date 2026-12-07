@@ -1,6 +1,11 @@
 package com.omnitype.ime
 
 import android.inputmethodservice.InputMethodService
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
@@ -94,6 +99,7 @@ class OmniInputMethodService : InputMethodService() {
             rw.visibility = View.VISIBLE
         }
         view.findViewById<Button>(R.id.t2SeptanteAiBtn).setOnClickListener {
+            triggerHaptic(isAiAction = true)
             rwBody.text = "Septante AI Workspace — Type. Think. Do. (Local-first, reversible, zero keystroke logs)."
             rw.visibility = View.VISIBLE
         }
@@ -161,7 +167,22 @@ class OmniInputMethodService : InputMethodService() {
         }
     }
 
+    private fun triggerHaptic(isAiAction: Boolean = false) {
+        rootView?.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            (getSystemService(VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            getSystemService(VIBRATOR_SERVICE) as? Vibrator
+        }
+        if (vibrator?.hasVibrator() == true && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val effect = if (isAiAction) VibrationEffect.EFFECT_DOUBLE_CLICK else VibrationEffect.EFFECT_TICK
+            vibrator.vibrate(VibrationEffect.createPredefined(effect))
+        }
+    }
+
     private fun handleKey(key: String) {
+        triggerHaptic(isAiAction = false)
         val ic = currentInputConnection ?: return
         when (key) {
             "⇧" -> {

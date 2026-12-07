@@ -1,0 +1,30 @@
+{
+  "$schema": "https://tokens.tr.designtokens.org/format.json",
+  "septante": {
+    "color": {
+      "bg": { "dark": { "$value": "#0A0F1C", "$type": "color" }, "light": { "$value": "#F6F4EE", "$type": "color" } },
+      "surface": { "dark": { "$value": "#121A2B", "$type": "color" }, "light": { "$value": "#FFFFFF", "$type": "color" } },
+      "surfaceElevated": { "dark": { "$value": "#1B263B", "$type": "color" }, "light": { "$value": "#EAE6DC", "$type": "color" } },
+      "accentBlue": { "$value": "#3B82F6", "$type": "color" },
+      "signalLime": { "$value": "#A3E635", "$type": "color" },
+      "jadeSuccess": { "$value": "#10B981", "$type": "color" },
+      "danger": { "$value": "#EF4444", "$type": "color" },
+      "textPrimary": { "dark": { "$value": "#F5F3EE", "$type": "color" }, "light": { "$value": "#0F172A", "$type": "color" } },
+      "textMuted": { "dark": { "$value": "#94A3B8", "$type": "color" }, "light": { "$value": "#475569", "$type": "color" } }
+    },
+    "radius": {
+      "keycap": { "$value": "10px", "$type": "dimension" },
+      "window": { "$value": "18px", "$type": "dimension" },
+      "pill": { "$value": "999px", "$type": "dimension" }
+    },
+    "spacing": {
+      "keyGap": { "$value": "6px", "$type": "dimension" },
+      "toolbarPad": { "$value": "6px", "$type": "dimension" }
+    },
+    "haptics": {
+      "keyTapMs": { "light": 8, "medium": 16, "strong": 28 },
+      "longPressMs": { "light": 18, "medium": 30, "strong": 45 },
+      "aiTriggerPatternMs": [12, 24, 18]
+    }
+  }
+}

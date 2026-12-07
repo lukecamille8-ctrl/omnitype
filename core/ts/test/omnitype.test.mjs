@@ -3,21 +3,23 @@ import assert from 'node:assert/strict';
 import { getFieldPolicy } from '../src/context.mjs';
 import { classifyTextObject } from '../src/objects.mjs';
 import { recommendActions, searchCapabilities } from '../src/actions.mjs';
-import { evaluateExpression, solveLinearEquation, convertUnit } from '../src/math.mjs';
+import { evaluateExpression, solveLinearEquation, solveQuadraticEquation, computeStatistics, samplePlotPoints, simplifyFraction, convertUnit, convertCurrencyOffline } from '../src/math.mjs';
 import { computeWordDiff, verifyProtectedSpans, UndoRedoManager } from '../src/diff_undo.mjs';
 import { DiscussionBook } from '../src/discussion_book.mjs';
 import { ClipboardVault, detectSensitiveSecret } from '../src/clipboard_vault.mjs';
-import { TranslationComposer } from '../src/translate.mjs';
+import { TranslationComposer, autoDetectLanguage, transliterateToLatin } from '../src/translate.mjs';
 import { generateDocx } from '../src/docx.mjs';
 import { TypingEngine } from '../src/typing_engine.mjs';
 import { scrubTelemetry } from '../src/privacy.mjs';
 import { executeSkill } from '../src/skills.mjs';
+import { lookupDictionary, applyStyleProfile, runLocalTransform, runCustomInstruction } from '../src/transform.mjs';
 import { SnippetManager } from '../src/snippets.mjs';
 import { NotesAndStudyStore } from '../src/notes_study.mjs';
 import { calculateLoan, splitBill, calculateMargin, dateDifferenceDays } from '../src/utilities.mjs';
 import { exportClips } from '../src/exporters.mjs';
 import { CAPABILITIES_CATALOG, searchAllCapabilities } from '../src/capabilities_catalog.mjs';
 import { convertCase, countTextStats, deduplicateLines, cleanWhitespace, maskSensitivePII, toRomanNumeral, hexToRgb } from '../src/extra_tools.mjs';
+import { ModelRegistry, FeedbackManager, formatMeetingMinutes, buildPackingList, lookupChord } from '../src/governance.mjs';
 
 test('Context Engine: password field triggers restricted mode', () => {
   const policy = getFieldPolicy('password');
@@ -220,4 +222,81 @@ test('Extra Pain-Point Solvers: case, stats, dedupe, whitespace, PII mask, roman
   assert.equal(maskSensitivePII('mail me at a@b.com'), 'mail me at [EMAIL_REDACTED]');
   assert.equal(toRomanNumeral(2026), 'MMXXVI');
   assert.equal(hexToRgb('#3B82F6').css, 'rgb(59, 130, 246)');
+});
+
+test('Deep Spec Sweep: quadratic solver, stats, graphing, currency, fractions, units', () => {
+  const quad = solveQuadraticEquation('x^2 - 5x + 6 = 0');
+  assert.deepEqual(quad.roots.sort(), [2, 3]);
+
+  const stats = computeStatistics([2, 4, 4, 4, 5, 5, 7, 9]);
+  assert.equal(stats.mean, 5);
+  assert.equal(stats.stdDev, 2);
+
+  const pts = samplePlotPoints('x^2', -2, 2, 5);
+  assert.equal(pts.length, 5);
+  assert.equal(pts[2].y, 0);
+
+  assert.deepEqual(simplifyFraction(12, 16), { numerator: 3, denominator: 4, decimal: 0.75 });
+  assert.equal(convertUnit(36, 'kph', 'mps').value, 10);
+  assert.equal(convertCurrencyOffline(100, 'USD', 'EUR').converted, 92);
+});
+
+test('Deep Spec Sweep: custom instructions, dictionary, style profile, translation detect & translit', () => {
+  const chained = runCustomInstruction('proofread, make shorter, translate to french', 'pls recieve teh report actually');
+  assert.ok(chained.stepsApplied.includes('PROOFREAD'));
+  assert.ok(chained.stepsApplied.includes('SHORTEN'));
+  assert.ok(chained.stepsApplied.includes('TRANSLATE(fr)'));
+
+  const dict = lookupDictionary('write');
+  assert.ok(dict.conjugation.past === 'wrote');
+  assert.equal(applyStyleProfile('The center color', { regionalSpelling: 'uk' }), 'The centre colour');
+
+  assert.equal(autoDetectLanguage('bonjour merci').lang, 'fr');
+  assert.equal(transliterateToLatin('مرحبا'), 'mrhba');
+});
+
+test('Deep Spec Sweep: clipboard versioning, compare, smart collections, DOCX TOC, typing promotion & glide', () => {
+  const vault = new ClipboardVault();
+  const c1 = vault.saveClip({ content: 'Version 1 text', isPinned: true }).clip;
+  vault.editClipVersion(c1.clip_id, 'Version 2 text');
+  assert.equal(c1.versions.length, 1);
+  assert.equal(c1.versions[0].content, 'Version 1 text');
+
+  const c2 = vault.saveClip({ content: 'Version 1 diff' }).clip;
+  const diff = vault.compareClips(c1.clip_id, c2.clip_id);
+  assert.ok(diff.some((d) => d.type === 'removed' || d.type === 'added'));
+  assert.equal(vault.getSmartCollections().pinned, 1);
+
+  const docx = generateDocx({
+    title: 'Report',
+    clips: [{ title: 'Sec 1', content: 'Hello' }, { title: 'Sec 2', content: 'World' }],
+    includeToc: true,
+    pageBreaksBetweenClips: true,
+    template: 'compact',
+  });
+  const xmlText = new TextDecoder().decode(docx);
+  assert.ok(xmlText.includes('Table of Contents'));
+  assert.ok(xmlText.includes('w:pageBreakBefore'));
+
+  const te = new TypingEngine();
+  assert.equal(te.recordTermConfirmation('mybrand'), false);
+  assert.equal(te.recordTermConfirmation('mybrand'), true);
+  assert.ok(te.personalDictionary.has('mybrand'));
+  assert.ok(te.decodeGlidePath('septante').includes('Septante'));
+});
+
+test('Deep Spec Sweep: model registry, feedback scrubbing, work/travel & chords', () => {
+  const reg = new ModelRegistry();
+  assert.equal(reg.installModel('septante-pack-fr-en', { wifiConnected: false, wifiOnly: true }).reason, 'wifi_required');
+  assert.equal(reg.installModel('septante-pack-fr-en', { wifiConnected: true, freeBytes: 50_000_000 }).installed, true);
+
+  const fb = new FeedbackManager();
+  assert.throws(() => fb.submit({ theme: 'typing', summary: 'bug', includeRawText: true }));
+  const t = fb.submit({ theme: 'typing', summary: 'Great keyboard', attachDiagnostics: true, diagnostics: { rawText: 'SECRET', latencyMs: 14 } });
+  assert.equal(t.diagnostics.rawText, undefined);
+  assert.equal(t.diagnostics.latencyMs, 14);
+
+  assert.ok(formatMeetingMinutes('Decided to launch v1.\nWill send notes tomorrow.').includes('- [ ] Will send notes tomorrow.'));
+  assert.ok(buildPackingList(3, 'cold').includes('Warm Coat'));
+  assert.deepEqual(lookupChord('Cm').notes, ['C', 'Eb', 'G']);
 });

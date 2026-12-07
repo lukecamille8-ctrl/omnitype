@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ActionRequest",
+  "type": "object",
+  "required": ["action_id", "version", "input_object_ids", "network_required", "local_capable", "idempotency_key", "reversible"],
+  "properties": {
+    "action_id": { "type": "string" },
+    "version": { "type": "string" },
+    "input_object_ids": { "type": "array", "items": { "type": "string" } },
+    "instruction": { "type": "string" },
+    "context_scope": { "type": "string", "enum": ["word", "selection", "field", "clip", "discussion"] },
+    "permissions": { "type": "array", "items": { "type": "string" } },
+    "network_required": { "type": "boolean" },
+    "local_capable": { "type": "boolean" },
+    "idempotency_key": { "type": "string" },
+    "timeout_ms": { "type": "integer", "minimum": 100 },
+    "reversible": { "type": "boolean" }
+  }
+}

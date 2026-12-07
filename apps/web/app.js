@@ -1,24 +1,33 @@
 import { getFieldPolicy } from '/core/ts/src/context.mjs';
-import { classifyTextObject } from '/core/ts/src/objects.mjs';
+import { classifyTextObject, extractEntities } from '/core/ts/src/objects.mjs';
 import { recommendActions } from '/core/ts/src/actions.mjs';
-import { evaluateExpression, solveLinearEquation, convertUnit } from '/core/ts/src/math.mjs';
+import { evaluateExpression, solveLinearEquation, solveQuadraticEquation, computeStatistics, samplePlotPoints, convertUnit, convertCurrencyOffline } from '/core/ts/src/math.mjs';
 import { computeWordDiff, verifyProtectedSpans, UndoRedoManager } from '/core/ts/src/diff_undo.mjs';
 import { DiscussionBook } from '/core/ts/src/discussion_book.mjs';
 import { ClipboardVault } from '/core/ts/src/clipboard_vault.mjs';
-import { TranslationComposer } from '/core/ts/src/translate.mjs';
+import { TranslationComposer, autoDetectLanguage } from '/core/ts/src/translate.mjs';
 import { exportClips } from '/core/ts/src/exporters.mjs';
 import { TypingEngine } from '/core/ts/src/typing_engine.mjs';
 import { PrivacyDashboardState } from '/core/ts/src/privacy.mjs';
-import { lookupDictionary, runLocalTransform } from '/core/ts/src/transform.mjs';
+import { lookupDictionary, applyStyleProfile, runLocalTransform, runCustomInstruction } from '/core/ts/src/transform.mjs';
 import { SnippetManager } from '/core/ts/src/snippets.mjs';
 import { NotesAndStudyStore } from '/core/ts/src/notes_study.mjs';
+import { calculateLoan, splitBill, calculateMargin, dateDifferenceDays } from '/core/ts/src/utilities.mjs';
 import { CAPABILITIES_CATALOG, searchAllCapabilities, getCapabilityCategories } from '/core/ts/src/capabilities_catalog.mjs';
 import { convertCase, countTextStats, deduplicateLines, cleanWhitespace, maskSensitivePII } from '/core/ts/src/extra_tools.mjs';
+import { executeSkill } from '/core/ts/src/skills.mjs';
+import { ModelRegistry, FeedbackManager, formatMeetingMinutes, buildPackingList, lookupChord } from '/core/ts/src/governance.mjs';
 
 const hostInput = document.getElementById('hostInput');
 const fieldTypeSelect = document.getElementById('fieldTypeSelect');
+const autocorrectModeSelect = document.getElementById('autocorrectModeSelect');
+const hapticsSelect = document.getElementById('hapticsSelect');
+const layoutModeSelect = document.getElementById('layoutModeSelect');
+const keyboardContainer = document.getElementById('keyboardContainer');
 const policyBadge = document.getElementById('policyBadge');
 const resultWindow = document.getElementById('resultWindow');
+const windowHandle = document.getElementById('windowHandle');
+const rwTopbar = document.getElementById('rwTopbar');
 const minimizedBar = document.getElementById('minimizedBar');
 const rwTitle = document.getElementById('rwTitle');
 const rwPrivacyLabel = document.getElementById('rwPrivacyLabel');
@@ -32,7 +41,41 @@ const toolbar1 = document.getElementById('toolbar1');
 const toolbar2 = document.getElementById('toolbar2');
 const toggleTb1Btn = document.getElementById('toggleTb1Btn');
 const toggleTb2Btn = document.getElementById('toggleTb2Btn');
-const hapticsSelect = document.getElementById('hapticsSelect');
+
+const book = new DiscussionBook();
+const vault = new ClipboardVault({ defaultRetention: '30d' });
+const undoMgr = new UndoRedoManager();
+const typing = new TypingEngine({ mode: 'balanced' });
+const translator = new TranslationComposer({ sourceLang: 'en', targetLang: 'fr', mode: 'composer' });
+const privacyState = new PrivacyDashboardState();
+const snippets = new SnippetManager();
+const notesStore = new NotesAndStudyStore();
+const modelRegistry = new ModelRegistry();
+const feedbackMgr = new FeedbackManager();
+
+let styleProfile = { regionalSpelling: 'us', avoidedWords: ['basically', 'literally'], formality: 'professional' };
+let customSkills = [];
+let shiftState = 0; // 0 = off, 1 = single, 2 = caps lock
+let lastShiftTap = 0;
+let lastSpaceTap = 0;
+let currentWordBuffer = '';
+let lastAutocorrect = null;
+let tb1Collapsed = false;
+let tb2Collapsed = false;
+let voiceTimer = null;
+let voiceSeconds = 0;
+let voicePaused = false;
+let voiceCommandMode = false;
+
+vault.saveClip({
+  content: 'Septante v1 keeps ordinary typing 100% offline and protects passwords automatically.',
+  title: 'Septante Privacy Guarantee',
+  isPinned: true,
+  collection: 'Notes',
+  tags: ['privacy', 'septante'],
+});
+notesStore.createFlashcard({ front: 'ephemeral', back: 'Lasting for a very short time', language: 'en' });
+notesStore.createFlashcard({ front: 'septante', back: 'Seventy (Belgian/Swiss French)', language: 'fr' });
 
 let audioCtx = null;
 function triggerHaptic(kind = 'tap', el = null) {
@@ -62,28 +105,9 @@ function triggerHaptic(kind = 'tap', el = null) {
   } catch { /* audio blocked until user gesture */ }
 }
 
-const book = new DiscussionBook();
-const vault = new ClipboardVault({ defaultRetention: '30d' });
-const undoMgr = new UndoRedoManager();
-const typing = new TypingEngine({ mode: 'balanced' });
-const translator = new TranslationComposer({ sourceLang: 'en', targetLang: 'fr', mode: 'composer' });
-const privacyState = new PrivacyDashboardState();
-const snippets = new SnippetManager();
-const notesStore = new NotesAndStudyStore();
-
-let shiftOn = false;
-let currentWordBuffer = '';
-let lastAutocorrect = null;
-let tb1Collapsed = false;
-let tb2Collapsed = false;
-
-vault.saveClip({
-  content: 'Septante v1 keeps ordinary typing 100% offline and protects passwords automatically.',
-  title: 'Septante Privacy Guarantee',
-  isPinned: true,
-  collection: 'Notes',
-  tags: ['privacy', 'septante'],
-});
+function escapeHtml(s) {
+  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
 
 function getPolicy() {
   return getFieldPolicy(fieldTypeSelect.value);
@@ -96,9 +120,9 @@ function updatePolicyUI() {
     policyBadge.className = 'badge badge-warn';
     rwPrivacyLabel.textContent = 'Restricted';
   } else {
-    policyBadge.textContent = 'Local-First Active';
+    policyBadge.textContent = `Local-First (${policy.fieldType})`;
     policyBadge.className = 'badge badge-ok';
-    rwPrivacyLabel.textContent = 'Local';
+    rwPrivacyLabel.textContent = privacyState.mode === 'private' ? 'Private' : 'Local';
   }
   renderKeyboard();
   renderSuggestions();
@@ -112,10 +136,6 @@ function renderWindowChrome() {
   discCounter.textContent = `${book.activeIndex + 1} / ${book.discussions.length}`;
 }
 
-function escapeHtml(s) {
-  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
-
 function renderWelcome() {
   renderWindowChrome();
   const active = book.getActive();
@@ -126,23 +146,36 @@ function renderWelcome() {
         <div style="white-space:pre-wrap;margin-top:4px">${escapeHtml(m.content)}</div>
       </div>
     `).join('');
+    rwCanvas.scrollTop = active.scroll_position || 0;
     return;
   }
   rwCanvas.innerHTML = `
     <div class="card">
-      <strong>Septante AI Workspace</strong> — Centered in Toolbar 2 (slot 4 of 7). Both Toolbar 1 (Undo &amp; Edit) and Toolbar 2 (7 Tools) collapse independently.
+      <strong>Septante AI Workspace</strong> — Centered in Toolbar 2 (slot 4 of 7). Both Toolbar 1 &amp; Toolbar 2 collapse independently.
       <div class="row-actions">
-        <button class="btn-small" id="quickSelectBtn">✨ Analyze Host Text</button>
-        <button class="btn-small" id="quickSnipBtn">⚡ Snippets (/signature)</button>
-        <button class="btn-small" id="quickNotesBtn">📝 Notes &amp; Flashcards</button>
-        <button class="btn-small" id="quickCapsBtn">⋯ Browse ${CAPABILITIES_CATALOG.length} Capabilities</button>
+        <button class="btn-small" id="qSelect">✨ Select</button>
+        <button class="btn-small" id="qSnip">⚡ Snippets</button>
+        <button class="btn-small" id="qDict">📖 Dictionary</button>
+        <button class="btn-small" id="qDraw">✏️ Draw/Sign</button>
+        <button class="btn-small" id="qMusic">🎵 Chords</button>
+        <button class="btn-small" id="qNotes">📝 Notes/Cards</button>
+        <button class="btn-small" id="qWork">💼 Work/Travel</button>
+        <button class="btn-small" id="qSkills">🧩 Skills</button>
+        <button class="btn-small" id="qStyle">✍️ Style</button>
+        <button class="btn-small" id="qFeedback">💬 Feedback</button>
       </div>
     </div>
   `;
-  document.getElementById('quickSelectBtn')?.addEventListener('click', openSelectTool);
-  document.getElementById('quickSnipBtn')?.addEventListener('click', openSnippetsTool);
-  document.getElementById('quickNotesBtn')?.addEventListener('click', openNotesTool);
-  document.getElementById('quickCapsBtn')?.addEventListener('click', openMoreDrawer);
+  document.getElementById('qSelect')?.addEventListener('click', openSelectTool);
+  document.getElementById('qSnip')?.addEventListener('click', openSnippetsTool);
+  document.getElementById('qDict')?.addEventListener('click', openDictionaryTool);
+  document.getElementById('qDraw')?.addEventListener('click', openDrawingTool);
+  document.getElementById('qMusic')?.addEventListener('click', openMusicTool);
+  document.getElementById('qNotes')?.addEventListener('click', openNotesTool);
+  document.getElementById('qWork')?.addEventListener('click', openWorkTravelTool);
+  document.getElementById('qSkills')?.addEventListener('click', openSkillsBuilder);
+  document.getElementById('qStyle')?.addEventListener('click', openStyleProfileTool);
+  document.getElementById('qFeedback')?.addEventListener('click', openFeedbackTool);
 }
 
 function getSelectedOrAllText() {
@@ -182,16 +215,47 @@ function openSelectTool() {
   const sel = getSelectedOrAllText();
   const obj = classifyTextObject(sel.text);
   const recs = recommendActions(obj.type, policy);
+  const entities = extractEntities(sel.text);
 
   rwCanvas.innerHTML = `
     <div class="card">
-      <div><strong>Detected Object:</strong> <code>${obj.type}</code> (${sel.isSelection ? 'selection' : 'full field'})</div>
+      <div><strong>Object:</strong> <code>${obj.type}</code> • <strong>Entities:</strong> Dates(${entities.dates.length}) Amounts(${entities.amounts.length}) URLs(${entities.urls.length})</div>
       <div class="row-actions">
         ${recs.all.map((a) => `<button class="btn-small action-run" data-action="${a.id}">${a.label}</button>`).join('')}
+        <button class="btn-small action-run" data-action="SIMPLIFY">Simplify</button>
+        <button class="btn-small action-run" data-action="EXTRACT_ENTITIES">Extract Facts</button>
       </div>
-      <div id="transformPreview" style="margin-top:10px"></div>
+      <div class="row-actions">
+        <input id="customInstInput" type="text" placeholder="Ask Septante AI (e.g. proofread, shorten, translate to french)..." style="flex:1" />
+        <button id="customInstRun" class="btn-primary btn-small">Apply</button>
+      </div>
+      <div id="transformPreview" style="margin-top:8px"></div>
     </div>
   `;
+  const showPreview = (outText, note, opType) => {
+    const styled = applyStyleProfile(outText, styleProfile);
+    const diff = computeWordDiff(sel.text, styled);
+    const check = verifyProtectedSpans(sel.text, styled);
+    const diffHtml = diff.map((d) => {
+      if (d.type === 'added') return `<span class="diff-added">${escapeHtml(d.value)}</span>`;
+      if (d.type === 'removed') return `<span class="diff-removed">${escapeHtml(d.value)}</span>`;
+      return escapeHtml(d.value);
+    }).join('');
+    document.getElementById('transformPreview').innerHTML = `
+      <div style="font-size:12px;color:var(--muted)">${escapeHtml(note)}</div>
+      <div style="margin:6px 0;padding:8px;background:var(--surface-2);border-radius:6px">${diffHtml}</div>
+      ${check.warnings.length ? `<div class="badge badge-warn">${escapeHtml(check.warnings.join(' '))}</div>` : ''}
+      <div class="row-actions">
+        <button class="btn-primary btn-small" id="applyReplaceBtn">Replace</button>
+        <button class="btn-small" id="copyResultBtn">Copy</button>
+        <button class="btn-small" id="saveTransClipBtn">Save Clip</button>
+      </div>
+    `;
+    document.getElementById('applyReplaceBtn')?.addEventListener('click', () => applyTextToHost(styled, opType, sel));
+    document.getElementById('copyResultBtn')?.addEventListener('click', () => navigator.clipboard?.writeText(styled));
+    document.getElementById('saveTransClipBtn')?.addEventListener('click', () => vault.saveClip({ content: styled }));
+  };
+
   rwCanvas.querySelectorAll('.action-run').forEach((btn) => {
     btn.addEventListener('click', () => {
       const actionId = btn.dataset.action;
@@ -201,25 +265,13 @@ function openSelectTool() {
         return;
       }
       const res = runLocalTransform(actionId, sel.text, { sourceLang: translator.sourceLang, targetLang: translator.targetLang });
-      const diff = computeWordDiff(sel.text, res.text);
-      const check = verifyProtectedSpans(sel.text, res.text);
-      const diffHtml = diff.map((d) => {
-        if (d.type === 'added') return `<span class="diff-added">${escapeHtml(d.value)}</span>`;
-        if (d.type === 'removed') return `<span class="diff-removed">${escapeHtml(d.value)}</span>`;
-        return escapeHtml(d.value);
-      }).join('');
-      document.getElementById('transformPreview').innerHTML = `
-        <div style="font-size:12px;color:var(--muted)">${escapeHtml(res.note)}</div>
-        <div style="margin:6px 0;padding:8px;background:var(--surface-2);border-radius:6px">${diffHtml}</div>
-        ${check.warnings.length ? `<div class="badge badge-warn">${escapeHtml(check.warnings.join(' '))}</div>` : ''}
-        <div class="row-actions">
-          <button class="btn-primary btn-small" id="applyReplaceBtn">Replace</button>
-          <button class="btn-small" id="copyResultBtn">Copy</button>
-        </div>
-      `;
-      document.getElementById('applyReplaceBtn')?.addEventListener('click', () => applyTextToHost(res.text, actionId, sel));
-      document.getElementById('copyResultBtn')?.addEventListener('click', () => navigator.clipboard?.writeText(res.text));
+      showPreview(res.text, res.note, actionId);
     });
+  });
+  document.getElementById('customInstRun')?.addEventListener('click', () => {
+    const inst = document.getElementById('customInstInput').value;
+    const res = runCustomInstruction(inst, sel.text, { sourceLang: translator.sourceLang });
+    showPreview(res.text, res.note, 'CUSTOM_INSTRUCTION');
   });
 }
 
@@ -228,27 +280,35 @@ function openCalculatorTool() {
   renderWindowChrome();
   rwCanvas.innerHTML = `
     <div class="card">
-      <strong>Deterministic Calculator, Algebra &amp; Units</strong>
+      <strong>Math, Algebra, SVG Plotter, Stats, Units, Currency &amp; Finance</strong>
       <div class="row-actions">
-        <input id="calcExprInput" type="text" value="15% of 240" style="flex:1" />
+        <input id="calcExprInput" type="text" value="x^2 - 5x + 6 = 0" style="flex:1" />
         <button id="calcRunBtn" class="btn-primary btn-small">Solve</button>
+        <button id="plotBtn" class="btn-small">Plot SVG</button>
+        <button id="statsBtn" class="btn-small">Stats</button>
       </div>
       <div class="row-actions">
-        <input id="unitVal" type="number" value="100" style="width:75px" />
-        <input id="unitFrom" type="text" value="c" style="width:50px" />
+        <input id="unitVal" type="number" value="100" style="width:70px" />
+        <input id="unitFrom" type="text" value="c" style="width:48px" />
         <span>→</span>
-        <input id="unitTo" type="text" value="f" style="width:50px" />
-        <button id="unitRunBtn" class="btn-small">Convert</button>
+        <input id="unitTo" type="text" value="f" style="width:48px" />
+        <button id="unitRunBtn" class="btn-small">Convert Unit</button>
+        <button id="fxRunBtn" class="btn-small">100 USD→EUR</button>
+        <button id="finLoanBtn" class="btn-small">Loan Est.</button>
+        <button id="finDateBtn" class="btn-small">Date Diff</button>
       </div>
       <div id="calcOutput" style="margin-top:8px"></div>
     </div>
   `;
+  const out = document.getElementById('calcOutput');
   const runCalc = () => {
-    const out = document.getElementById('calcOutput');
     const expr = document.getElementById('calcExprInput').value;
     try {
-      const res = expr.includes('=') ? solveLinearEquation(expr) : evaluateExpression(expr);
-      const val = res.solution !== undefined ? `x = ${res.solution}` : String(res.value);
+      let res;
+      if (expr.includes('x^2') && expr.includes('=')) res = solveQuadraticEquation(expr);
+      else if (expr.includes('=')) res = solveLinearEquation(expr);
+      else res = evaluateExpression(expr);
+      const val = res.roots ? `x = ${res.roots.join(', ')}` : res.solution !== undefined ? `x = ${res.solution}` : String(res.value);
       out.innerHTML = `<div><strong>${escapeHtml(val)}</strong></div><div style="font-size:12px;color:var(--muted)">${res.steps.map(escapeHtml).join(' | ')}</div>
       <div class="row-actions"><button class="btn-small" id="insertCalcBtn">Insert</button></div>`;
       document.getElementById('insertCalcBtn')?.addEventListener('click', () => insertAtCursor(val));
@@ -257,14 +317,37 @@ function openCalculatorTool() {
     }
   };
   document.getElementById('calcRunBtn')?.addEventListener('click', runCalc);
+  document.getElementById('plotBtn')?.addEventListener('click', () => {
+    const pts = samplePlotPoints(document.getElementById('calcExprInput').value.split('=')[0] || 'x^2', -5, 5, 41);
+    if (!pts.length) { out.innerHTML = 'No plottable points.'; return; }
+    const ys = pts.map((p) => p.y);
+    const minY = Math.min(...ys), maxY = Math.max(...ys) || 1;
+    const svgPts = pts.map((p, i) => `${(i / (pts.length - 1)) * 280},${90 - ((p.y - minY) / (maxY - minY || 1)) * 80}`).join(' ');
+    out.innerHTML = `<svg width="280" height="95" style="background:var(--surface-2);border-radius:8px"><polyline fill="none" stroke="#3b82f6" stroke-width="2" points="${svgPts}"/></svg>`;
+  });
+  document.getElementById('statsBtn')?.addEventListener('click', () => {
+    const s = computeStatistics([2, 4, 4, 4, 5, 5, 7, 9]);
+    out.innerHTML = `Sample [2,4,4,4,5,5,7,9] → Mean: <strong>${s.mean}</strong>, Median: <strong>${s.median}</strong>, StdDev: <strong>${s.stdDev}</strong>`;
+  });
   document.getElementById('unitRunBtn')?.addEventListener('click', () => {
-    const out = document.getElementById('calcOutput');
     try {
       const r = convertUnit(Number(document.getElementById('unitVal').value), document.getElementById('unitFrom').value, document.getElementById('unitTo').value);
       out.innerHTML = `<strong>${r.value} ${escapeHtml(r.to)}</strong> (${r.category})`;
-    } catch (e) {
-      out.innerHTML = `<span class="badge badge-warn">${escapeHtml(e.message)}</span>`;
-    }
+    } catch (e) { out.innerHTML = `<span class="badge badge-warn">${escapeHtml(e.message)}</span>`; }
+  });
+  document.getElementById('fxRunBtn')?.addEventListener('click', () => {
+    const r = convertCurrencyOffline(100, 'USD', 'EUR');
+    out.innerHTML = `<strong>${r.converted} ${r.to}</strong> <div style="font-size:11px;color:var(--muted)">${escapeHtml(r.source)}</div>`;
+  });
+  document.getElementById('finLoanBtn')?.addEventListener('click', () => {
+    const l = calculateLoan({ principal: 10000, annualRatePercent: 5.5, months: 36 });
+    const s = splitBill({ total: 120, tipPercent: 15, people: 4 });
+    const m = calculateMargin({ cost: 60, price: 100 });
+    out.innerHTML = `Loan ($10k/5.5%/36m): <strong>$${l.monthlyPayment}/mo</strong> | Tip Split: <strong>$${s.perPerson}/ea</strong> | Margin: <strong>${m.marginPercent}%</strong>`;
+  });
+  document.getElementById('finDateBtn')?.addEventListener('click', () => {
+    const d = dateDifferenceDays('2026-12-01', '2026-12-31');
+    out.innerHTML = `Days between ${d.from} and ${d.to}: <strong>${d.days} days</strong>`;
   });
   runCalc();
 }
@@ -279,12 +362,18 @@ function openTranslateTool() {
   }
   rwCanvas.innerHTML = `
     <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:center">
-        <strong>Septante Translate Composer</strong>
-        <button id="swapLangBtn" class="btn-small">${translator.sourceLang.toUpperCase()} ↔ ${translator.targetLang.toUpperCase()}</button>
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px">
+        <strong>Septante Translate (${translator.sourceLang.toUpperCase()} ↔ ${translator.targetLang.toUpperCase()})</strong>
+        <div>
+          <select id="trToneSel" style="padding:2px 6px"><option value="neutral">Neutral</option><option value="formal">Formal</option><option value="informal">Informal</option></select>
+          <button id="swapLangBtn" class="btn-small">Swap</button>
+          <button id="detectLangBtn" class="btn-small">Auto-Detect</button>
+          <button id="packsBtn" class="btn-small">Offline Packs</button>
+        </div>
       </div>
-      <textarea id="trSource" rows="2" placeholder="Source buffer (kept separate from host field)...">${escapeHtml(translator.sourceBuffer || 'Hello, thank you')}</textarea>
+      <textarea id="trSource" rows="2" placeholder="Separate source buffer...">${escapeHtml(translator.sourceBuffer || 'Hello, thank you')}</textarea>
       <div id="trTarget" style="padding:8px;background:var(--surface-2);border-radius:6px;margin-top:6px"></div>
+      <div id="trMeta" style="font-size:11px;color:var(--muted);margin-top:4px"></div>
       <div class="row-actions">
         <button id="insertTrBtn" class="btn-primary btn-small">Insert Translation</button>
       </div>
@@ -292,13 +381,22 @@ function openTranslateTool() {
   `;
   const srcEl = document.getElementById('trSource');
   const tgtEl = document.getElementById('trTarget');
+  const metaEl = document.getElementById('trMeta');
   const refresh = () => {
+    translator.tone = document.getElementById('trToneSel').value;
     const res = translator.updateSource(srcEl.value);
     tgtEl.dir = res.isRtl ? 'rtl' : 'ltr';
     tgtEl.textContent = res.targetBuffer;
+    metaEl.textContent = `Back-translation check: "${res.backTranslation}"${res.transliteration ? ` • Translit: ${res.transliteration}` : ''}`;
   };
   srcEl.addEventListener('input', refresh);
+  document.getElementById('trToneSel').addEventListener('change', refresh);
   document.getElementById('swapLangBtn').addEventListener('click', () => { translator.swapLanguages(); openTranslateTool(); });
+  document.getElementById('detectLangBtn').addEventListener('click', () => {
+    const d = autoDetectLanguage(srcEl.value);
+    metaEl.textContent = `Detected source language: ${d.lang.toUpperCase()} (heuristic confidence ${Math.round(d.confidence * 100)}%)`;
+  });
+  document.getElementById('packsBtn').addEventListener('click', openModelRegistryTool);
   document.getElementById('insertTrBtn').addEventListener('click', () => insertAtCursor(translator.targetBuffer));
   refresh();
 }
@@ -306,21 +404,28 @@ function openTranslateTool() {
 function openVaultTool() {
   book.setWindowState('expanded');
   renderWindowChrome();
+  let smartFilter = null;
+  let onlyTrashed = false;
   const renderList = (query = '') => {
-    const items = vault.search(query);
+    const usage = vault.getStorageUsage();
+    const smart = vault.getSmartCollections();
+    const items = vault.search(query, { smartFilter, onlyTrashed });
+    document.getElementById('vaultStats').textContent = `Storage: ${usage.usedBytes}B / ${(usage.maxBytes / 1048576).toFixed(0)}MB • Pinned(${smart.pinned}) Links(${smart.links}) Trash(${smart.trash})`;
     const listEl = document.getElementById('vaultList');
     listEl.innerHTML = items.map((c) => `
       <div class="card" style="margin-top:6px">
         <div style="display:flex;justify-content:space-between">
           <strong>${escapeHtml(c.title)}</strong>
-          <span style="font-size:11px;color:var(--muted)">${c.is_pinned ? '📌 Pinned' : c.retention_policy}</span>
+          <span style="font-size:11px;color:var(--muted)">${c.is_pinned ? '📌 Pinned' : c.retention_policy} • v${c.versions.length + 1}</span>
         </div>
         <div style="font-size:13px;margin-top:4px">${escapeHtml(c.content)}</div>
         <div class="row-actions">
-          <button class="btn-small v-insert" data-id="${c.clip_id}">Insert</button>
-          <button class="btn-small v-pin" data-id="${c.clip_id}">${c.is_pinned ? 'Unpin' : 'Pin'}</button>
-          <button class="btn-small v-exp" data-fmt="docx" data-id="${c.clip_id}">.docx</button>
-          <button class="btn-small v-exp" data-fmt="markdown" data-id="${c.clip_id}">.md</button>
+          ${c.is_trashed
+            ? `<button class="btn-small v-restore" data-id="${c.clip_id}">Restore</button>`
+            : `<button class="btn-small v-insert" data-id="${c.clip_id}">Insert</button>
+               <button class="btn-small v-pin" data-id="${c.clip_id}">${c.is_pinned ? 'Unpin' : 'Pin'}</button>
+               <button class="btn-small v-trash" data-id="${c.clip_id}">Trash</button>
+               <button class="btn-small v-exp" data-fmt="docx" data-id="${c.clip_id}">.docx</button>`}
         </div>
       </div>
     `).join('') || '<div style="color:var(--muted)">No matching clips.</div>';
@@ -333,6 +438,14 @@ function openVaultTool() {
       vault.togglePin(b.dataset.id);
       renderList(document.getElementById('vaultSearch').value);
     }));
+    listEl.querySelectorAll('.v-trash').forEach((b) => b.addEventListener('click', () => {
+      vault.trashClip(b.dataset.id);
+      renderList(document.getElementById('vaultSearch').value);
+    }));
+    listEl.querySelectorAll('.v-restore').forEach((b) => b.addEventListener('click', () => {
+      vault.restoreClip(b.dataset.id);
+      renderList(document.getElementById('vaultSearch').value);
+    }));
     listEl.querySelectorAll('.v-exp').forEach((b) => b.addEventListener('click', () => {
       const c = vault.clips.find((x) => x.clip_id === b.dataset.id);
       if (c) downloadExport(b.dataset.fmt, c.title, [c]);
@@ -341,24 +454,31 @@ function openVaultTool() {
 
   rwCanvas.innerHTML = `
     <div class="card">
+      <div id="vaultStats" style="font-size:11px;color:var(--muted);margin-bottom:6px"></div>
       <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
         <input id="vaultSearch" type="text" placeholder="Search clips..." style="flex:1" />
-        <button id="exportAllDocxBtn" class="btn-primary btn-small">Export All .docx</button>
-        <button id="exportAllCsvBtn" class="btn-small">.csv</button>
-        <button id="exportAllJsonBtn" class="btn-small">.json</button>
+        <button id="fAll" class="btn-small">All</button>
+        <button id="fPin" class="btn-small">Pinned</button>
+        <button id="fTrash" class="btn-small">Trash</button>
+        <button id="exportAllDocxBtn" class="btn-primary btn-small">Export .docx</button>
+        <button id="exportAllMdBtn" class="btn-small">.md</button>
+        <button id="exportAllHtmlBtn" class="btn-small">.html</button>
       </div>
       <div id="vaultList"></div>
     </div>
   `;
   document.getElementById('vaultSearch').addEventListener('input', (e) => renderList(e.target.value));
-  document.getElementById('exportAllDocxBtn').addEventListener('click', () => downloadExport('docx', 'Septante_Vault', vault.search('')));
-  document.getElementById('exportAllCsvBtn').addEventListener('click', () => downloadExport('csv', 'Septante_Vault', vault.search('')));
-  document.getElementById('exportAllJsonBtn').addEventListener('click', () => downloadExport('json', 'Septante_Vault', vault.search('')));
+  document.getElementById('fAll').addEventListener('click', () => { smartFilter = null; onlyTrashed = false; renderList(document.getElementById('vaultSearch').value); });
+  document.getElementById('fPin').addEventListener('click', () => { smartFilter = 'pinned'; onlyTrashed = false; renderList(document.getElementById('vaultSearch').value); });
+  document.getElementById('fTrash').addEventListener('click', () => { smartFilter = null; onlyTrashed = true; renderList(document.getElementById('vaultSearch').value); });
+  document.getElementById('exportAllDocxBtn').addEventListener('click', () => downloadExport('docx', 'Septante_Vault', vault.search(''), { includeToc: true }));
+  document.getElementById('exportAllMdBtn').addEventListener('click', () => downloadExport('markdown', 'Septante_Vault', vault.search('')));
+  document.getElementById('exportAllHtmlBtn').addEventListener('click', () => downloadExport('html', 'Septante_Vault', vault.search('')));
   renderList('');
 }
 
-function downloadExport(format, title, clips) {
-  const out = exportClips(format, { title, clips });
+function downloadExport(format, title, clips, opts = {}) {
+  const out = exportClips(format, { title, clips, ...opts });
   const blob = new Blob([out.data], { type: out.mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -379,15 +499,123 @@ function openVoiceTool() {
   rwCanvas.innerHTML = `
     <div class="card">
       <strong>Septante Voice &amp; Audio</strong>
-      <p style="font-size:12px;color:var(--muted)">Explicit activation only. Zero audio retention after transcript. Android checks <code>SpeechRecognizer.isOnDeviceRecognitionAvailable()</code>; iOS uses Companion / Dictation fallback.</p>
+      <div id="voiceWave" style="height:24px;display:flex;align-items:center;margin:6px 0">
+        <span id="voiceStatusText" style="font-size:12px;color:var(--muted)">Idle • Zero audio retained after transcript</span>
+      </div>
       <div class="row-actions">
-        <button id="simVoiceDictateBtn" class="btn-primary btn-small">🎙️ Simulate Dictation</button>
-        <button id="simVoiceCmdBtn" class="btn-small">⚡ Voice Command ("new paragraph")</button>
+        <button id="vStartBtn" class="btn-primary btn-small">🎙️ Start</button>
+        <button id="vPauseBtn" class="btn-small">⏸ Pause/Resume</button>
+        <button id="vStopBtn" class="btn-small">⏹ Stop &amp; Insert</button>
+        <button id="vModeBtn" class="btn-small">Mode: ${voiceCommandMode ? 'Commands' : 'Dictation'}</button>
       </div>
     </div>
   `;
-  document.getElementById('simVoiceDictateBtn')?.addEventListener('click', () => insertAtCursor('Dictated via Septante Voice. '));
-  document.getElementById('simVoiceCmdBtn')?.addEventListener('click', () => insertAtCursor('\n\n'));
+  const waveEl = document.getElementById('voiceWave');
+  document.getElementById('vStartBtn')?.addEventListener('click', () => {
+    clearInterval(voiceTimer);
+    voiceSeconds = 0;
+    voicePaused = false;
+    voiceTimer = setInterval(() => {
+      if (voicePaused) return;
+      voiceSeconds += 1;
+      const bars = Array.from({ length: 12 }, () => `<span class="waveform-bar" style="height:${6 + Math.floor(Math.random() * 16)}px"></span>`).join('');
+      waveEl.innerHTML = `${bars} <span style="font-size:12px;margin-left:8px">Recording ${voiceSeconds}s (${voiceCommandMode ? 'Command' : 'Dictation'})</span>`;
+    }, 300);
+  });
+  document.getElementById('vPauseBtn')?.addEventListener('click', () => { voicePaused = !voicePaused; });
+  document.getElementById('vStopBtn')?.addEventListener('click', () => {
+    clearInterval(voiceTimer);
+    insertAtCursor(voiceCommandMode ? '\n\n' : 'Dictated cleanly with Septante Voice. ');
+    waveEl.innerHTML = '<span style="font-size:12px;color:var(--jade)">Stopped &amp; audio buffer discarded.</span>';
+  });
+  document.getElementById('vModeBtn')?.addEventListener('click', () => { voiceCommandMode = !voiceCommandMode; openVoiceTool(); });
+}
+
+function openDictionaryTool() {
+  book.setWindowState('expanded');
+  renderWindowChrome();
+  const word = getSelectedOrAllText().text.split(/\s+/)[0] || 'septante';
+  const d = lookupDictionary(word);
+  rwCanvas.innerHTML = `
+    <div class="card">
+      <div style="display:flex;justify-content:space-between">
+        <div><strong>${escapeHtml(d.word)}</strong> <span style="color:var(--muted)">${escapeHtml(d.pos)} ${escapeHtml(d.ipa || '')} (${escapeHtml(d.syllables)})</span></div>
+        <button id="pronounceBtn" class="btn-small">🔊 Listen</button>
+      </div>
+      <p style="margin:6px 0">${escapeHtml(d.def)}</p>
+      ${d.etymology ? `<div style="font-size:12px;color:var(--muted)">Etymology: ${escapeHtml(d.etymology)}</div>` : ''}
+      ${d.conjugation ? `<div style="font-size:12px">Conjugation: present (${d.conjugation.present}), past (${d.conjugation.past}), future (${d.conjugation.future})</div>` : ''}
+      <div class="row-actions">
+        <button id="saveCardBtn" class="btn-small">Save as Flashcard</button>
+      </div>
+    </div>
+  `;
+  document.getElementById('pronounceBtn')?.addEventListener('click', () => {
+    if ('speechSynthesis' in window) window.speechSynthesis.speak(new SpeechSynthesisUtterance(d.word));
+  });
+  document.getElementById('saveCardBtn')?.addEventListener('click', () => {
+    notesStore.createFlashcard({ front: d.word, back: d.def });
+    openNotesTool();
+  });
+}
+
+function openDrawingTool() {
+  book.setWindowState('expanded');
+  renderWindowChrome();
+  rwCanvas.innerHTML = `
+    <div class="card">
+      <strong>Drawing &amp; Signature Canvas</strong>
+      <div style="margin:6px 0"><canvas id="drawCanvas" class="draw-canvas" width="460" height="140"></canvas></div>
+      <div class="row-actions">
+        <button id="clearCanvasBtn" class="btn-small">Clear</button>
+        <button id="exportPngBtn" class="btn-primary btn-small">Export PNG</button>
+      </div>
+    </div>
+  `;
+  const canvas = document.getElementById('drawCanvas');
+  const ctx = canvas.getContext('2d');
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = '#0f172a';
+  let drawing = false;
+  canvas.addEventListener('pointerdown', (e) => { drawing = true; ctx.beginPath(); ctx.moveTo(e.offsetX, e.offsetY); });
+  canvas.addEventListener('pointermove', (e) => { if (!drawing) return; ctx.lineTo(e.offsetX, e.offsetY); ctx.stroke(); });
+  canvas.addEventListener('pointerup', () => { drawing = false; });
+  document.getElementById('clearCanvasBtn').addEventListener('click', () => ctx.clearRect(0, 0, canvas.width, canvas.height));
+  document.getElementById('exportPngBtn').addEventListener('click', () => {
+    const a = document.createElement('a');
+    a.href = canvas.toDataURL('image/png');
+    a.download = 'septante_signature.png';
+    a.click();
+  });
+}
+
+function openMusicTool() {
+  book.setWindowState('expanded');
+  renderWindowChrome();
+  rwCanvas.innerHTML = `
+    <div class="card">
+      <strong>Music Chord Lookup &amp; Audio Preview</strong>
+      <div class="row-actions">
+        ${['C', 'Cm', 'G', 'Am', 'F', 'Dm'].map((ch) => `<button class="btn-small chord-btn" data-ch="${ch}">${ch}</button>`).join('')}
+      </div>
+      <div id="chordOut" style="margin-top:8px"></div>
+    </div>
+  `;
+  rwCanvas.querySelectorAll('.chord-btn').forEach((b) => b.addEventListener('click', () => {
+    const info = lookupChord(b.dataset.ch);
+    document.getElementById('chordOut').innerHTML = `<strong>${info.chord}</strong> (${info.quality}) — Notes: <code>${info.notes.join(' - ')}</code>`;
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      for (const f of info.freqs) {
+        const o = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        o.frequency.value = f;
+        g.gain.value = 0.04;
+        o.connect(g); g.connect(audioCtx.destination);
+        o.start(); o.stop(audioCtx.currentTime + 0.35);
+      }
+    } catch { /* audio blocked */ }
+  }));
 }
 
 function openSnippetsTool() {
@@ -397,14 +625,14 @@ function openSnippetsTool() {
     <div class="card">
       <strong>Snippets &amp; Dynamic Variables</strong>
       <div class="row-actions">
-        ${snippets.snippets.map((s) => `<button class="btn-small snip-pick" data-sc="${escapeHtml(s.shortcut)}">${escapeHtml(s.shortcut)} (${escapeHtml(s.title)})</button>`).join('')}
+        ${snippets.snippets.map((s) => `<button class="btn-small snip-pick" data-sc="${escapeHtml(s.shortcut)}">${escapeHtml(s.shortcut)}</button>`).join('')}
       </div>
       <div id="snipPreview" style="margin-top:8px"></div>
     </div>
   `;
   rwCanvas.querySelectorAll('.snip-pick').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const res = snippets.renderPreview(btn.dataset.sc, { name: 'Camille', email: 'camille@septante.ai' });
+      const res = snippets.renderPreview(btn.dataset.sc, { name: 'Camille', email: 'camille@septante.ai', amount: '$500', ref: 'INV-42', deadline: '2026-12-31' });
       document.getElementById('snipPreview').innerHTML = `
         <pre style="white-space:pre-wrap;background:var(--surface-2);padding:8px;border-radius:6px">${escapeHtml(res.rendered)}</pre>
         <button id="insertSnipBtn" class="btn-primary btn-small">Insert Snippet</button>
@@ -419,18 +647,216 @@ function openNotesTool() {
   renderWindowChrome();
   rwCanvas.innerHTML = `
     <div class="card">
-      <strong>Quick Notes &amp; Flashcards</strong>
+      <strong>Notes &amp; Spaced-Repetition Flashcards (${notesStore.flashcards.length} cards)</strong>
       <div class="row-actions">
         <input id="quickNoteInput" type="text" placeholder="Save a quick note..." style="flex:1" />
         <button id="addNoteBtn" class="btn-primary btn-small">Save Note</button>
       </div>
-      <div id="notesList" style="margin-top:8px">${notesStore.notes.map((n) => `<div class="card">${escapeHtml(n.body)}</div>`).join('') || '<span style="color:var(--muted)">No notes yet.</span>'}</div>
+      <div style="margin-top:8px">${notesStore.flashcards.map((fc) => `<div class="card" style="margin-top:4px"><strong>${escapeHtml(fc.front)}</strong> → ${escapeHtml(fc.back)} (interval ${fc.intervalDays}d)</div>`).join('')}</div>
     </div>
   `;
   document.getElementById('addNoteBtn')?.addEventListener('click', () => {
     const val = document.getElementById('quickNoteInput').value.trim();
     if (val) { notesStore.addNote({ body: val }); openNotesTool(); }
   });
+}
+
+function openWorkTravelTool() {
+  book.setWindowState('expanded');
+  renderWindowChrome();
+  rwCanvas.innerHTML = `
+    <div class="card">
+      <strong>Work Minutes &amp; Travel Packing Generator</strong>
+      <div class="row-actions">
+        <button id="genMinutesBtn" class="btn-small">Format Host as Meeting Minutes</button>
+        <button id="genPackBtn" class="btn-small">3-Day Packing List</button>
+      </div>
+      <pre id="wtOut" style="white-space:pre-wrap;margin-top:8px"></pre>
+    </div>
+  `;
+  document.getElementById('genMinutesBtn').addEventListener('click', () => {
+    document.getElementById('wtOut').textContent = formatMeetingMinutes(hostInput.value);
+  });
+  document.getElementById('genPackBtn').addEventListener('click', () => {
+    document.getElementById('wtOut').textContent = buildPackingList(3, 'mild');
+  });
+}
+
+function openSkillsBuilder() {
+  book.setWindowState('expanded');
+  renderWindowChrome();
+  rwCanvas.innerHTML = `
+    <div class="card">
+      <strong>Personal Skills Builder</strong>
+      <div class="row-actions">
+        <input id="skillNameIn" type="text" value="Clean & Translate FR" style="flex:1" />
+        <button id="runBuiltSkillBtn" class="btn-primary btn-small">Build &amp; Run on Host</button>
+      </div>
+      <div id="skillOut" style="margin-top:8px"></div>
+    </div>
+  `;
+  document.getElementById('runBuiltSkillBtn').addEventListener('click', () => {
+    const manifest = {
+      id: `personal.${Date.now()}`,
+      name: document.getElementById('skillNameIn').value,
+      version: '1.0.0',
+      description: 'Personal chained skill',
+      author: 'User',
+      license: 'Private',
+      input_types: ['sentence'],
+      output_type: 'text',
+      permissions: ['text.read_selection'],
+      local_only: true,
+      steps: [{ action: 'PROOFREAD' }, { action: 'TRANSLATE', options: { sourceLang: 'en', targetLang: 'fr' } }],
+    };
+    customSkills.push(manifest);
+    const res = executeSkill(manifest, getSelectedOrAllText().text, ['text.read_selection']);
+    document.getElementById('skillOut').textContent = `Output: ${res.output}`;
+  });
+}
+
+function openStyleProfileTool() {
+  book.setWindowState('expanded');
+  renderWindowChrome();
+  rwCanvas.innerHTML = `
+    <div class="card">
+      <strong>Local Writing Style Profile</strong>
+      <div class="row-actions">
+        <label>Spelling: <select id="spRegion"><option value="us">US</option><option value="uk">UK</option></select></label>
+        <input id="spAvoid" type="text" value="${escapeHtml(styleProfile.avoidedWords.join(', '))}" style="flex:1" />
+        <button id="spSaveBtn" class="btn-primary btn-small">Save Profile</button>
+      </div>
+    </div>
+  `;
+  document.getElementById('spRegion').value = styleProfile.regionalSpelling;
+  document.getElementById('spSaveBtn').addEventListener('click', () => {
+    styleProfile.regionalSpelling = document.getElementById('spRegion').value;
+    styleProfile.avoidedWords = document.getElementById('spAvoid').value.split(',').map((s) => s.trim()).filter(Boolean);
+    openStyleProfileTool();
+  });
+}
+
+function openModelRegistryTool() {
+  book.setWindowState('expanded');
+  renderWindowChrome();
+  rwCanvas.innerHTML = `
+    <div class="card">
+      <strong>Model &amp; Language-Pack Registry</strong>
+      ${modelRegistry.models.map((m) => `
+        <div class="card" style="margin-top:6px;display:flex;justify-content:space-between;align-items:center">
+          <div><strong>${escapeHtml(m.model_id)}</strong> v${m.version} (${m.license}) • ${(m.size_bytes / 1e6).toFixed(1)}MB</div>
+          <button class="btn-small m-toggle" data-id="${m.model_id}">${m.status === 'installed' ? 'Installed ✓' : 'Download'}</button>
+        </div>
+      `).join('')}
+    </div>
+  `;
+  rwCanvas.querySelectorAll('.m-toggle').forEach((b) => b.addEventListener('click', () => {
+    const m = modelRegistry.models.find((x) => x.model_id === b.dataset.id);
+    if (m.status === 'installed') modelRegistry.removeModel(m.model_id);
+    else modelRegistry.installModel(m.model_id, { wifiConnected: true });
+    openModelRegistryTool();
+  }));
+}
+
+function openFeedbackTool() {
+  book.setWindowState('expanded');
+  renderWindowChrome();
+  rwCanvas.innerHTML = `
+    <div class="card">
+      <strong>In-App Feedback (Zero Typed Content Attached)</strong>
+      <div class="row-actions">
+        <input id="fbSummary" type="text" placeholder="Describe feedback or feature request..." style="flex:1" />
+        <button id="fbSubmitBtn" class="btn-primary btn-small">Submit</button>
+      </div>
+      <div style="margin-top:8px">${feedbackMgr.items.map((t) => `<div style="font-size:12px">[${t.status}] ${escapeHtml(t.summary)} (▲ ${t.votes})</div>`).join('')}</div>
+    </div>
+  `;
+  document.getElementById('fbSubmitBtn').addEventListener('click', () => {
+    const s = document.getElementById('fbSummary').value.trim();
+    if (s) { feedbackMgr.submit({ theme: 'general', summary: s, attachDiagnostics: true, diagnostics: { latencyMs: 12 } }); openFeedbackTool(); }
+  });
+}
+
+function openDiscussionLibrary() {
+  book.setWindowState('expanded');
+  renderWindowChrome();
+  rwCanvas.innerHTML = `
+    <div class="card">
+      <strong>Discussion Book Library (${book.discussions.length})</strong>
+      ${book.discussions.map((d, i) => `
+        <div class="card" style="margin-top:6px;display:flex;justify-content:space-between;align-items:center">
+          <span>${d.is_pinned ? '📌 ' : ''}<strong>${escapeHtml(d.title)}</strong> (${d.messages.length} msgs)</span>
+          <div class="row-actions" style="margin:0">
+            <button class="btn-small d-open" data-idx="${i}">Open</button>
+            <button class="btn-small d-pin" data-id="${d.discussion_id}">${d.is_pinned ? 'Unpin' : 'Pin'}</button>
+          </div>
+        </div>
+      `).join('')}
+    </div>
+  `;
+  rwCanvas.querySelectorAll('.d-open').forEach((b) => b.addEventListener('click', () => {
+    book.activeIndex = Number(b.dataset.idx);
+    renderWelcome();
+  }));
+  rwCanvas.querySelectorAll('.d-pin').forEach((b) => b.addEventListener('click', () => {
+    book.togglePin(b.dataset.id);
+    openDiscussionLibrary();
+  }));
+}
+
+function openFindReplaceTool() {
+  book.setWindowState('expanded');
+  renderWindowChrome();
+  rwCanvas.innerHTML = `
+    <div class="card">
+      <strong>Find &amp; Replace in Host Text</strong>
+      <div class="row-actions">
+        <input id="frFind" type="text" placeholder="Find..." style="flex:1" />
+        <input id="frRepl" type="text" placeholder="Replace with..." style="flex:1" />
+        <button id="frRunBtn" class="btn-primary btn-small">Replace All</button>
+      </div>
+    </div>
+  `;
+  document.getElementById('frRunBtn').addEventListener('click', () => {
+    const f = document.getElementById('frFind').value;
+    const r = document.getElementById('frRepl').value;
+    if (!f) return;
+    applyTextToHost(hostInput.value.split(f).join(r), 'FIND_REPLACE', null);
+  });
+}
+
+function openOperationHistory() {
+  book.setWindowState('expanded');
+  renderWindowChrome();
+  const hist = undoMgr.getHistory();
+  rwCanvas.innerHTML = `
+    <div class="card">
+      <strong>Septante Operation History (${hist.length})</strong>
+      ${hist.slice().reverse().map((tx) => `
+        <div class="card" style="margin-top:6px;font-size:12px">
+          <strong>${escapeHtml(tx.operation_type)}</strong> • ${escapeHtml(tx.created_at)}
+          <div>Before: <code>${escapeHtml(tx.before_text.slice(0, 60))}</code></div>
+        </div>
+      `).join('') || '<div style="color:var(--muted)">No operations recorded yet.</div>'}
+    </div>
+  `;
+}
+
+function openOnboardingTour() {
+  book.setWindowState('expanded');
+  renderWindowChrome();
+  rwCanvas.innerHTML = `
+    <div class="card">
+      <strong>Septante v1 Guided Tour</strong>
+      <ol style="margin:6px 0;padding-left:18px;font-size:13px">
+        <li><strong>Typing First:</strong> Ordinary typing works 100% offline with Correction Lock.</li>
+        <li><strong>Dual Collapsible Toolbars:</strong> Toolbar 1 (Undo/Edit) and Toolbar 2 (7 tools, Septante AI in center).</li>
+        <li><strong>Discussion Book:</strong> Swipe/click ◀ ▶ horizontally; drag top handle vertically.</li>
+      </ol>
+      <button id="wowDemoBtn" class="btn-primary btn-small">Try 1-Click Proofread + Diff Demo</button>
+    </div>
+  `;
+  document.getElementById('wowDemoBtn').addEventListener('click', openSelectTool);
 }
 
 function openMoreDrawer() {
@@ -460,9 +886,7 @@ function openMoreDrawer() {
         <span class="badge badge-ok">${escapeHtml(c.category)}</span>
       </button>
     `).join('');
-    document.querySelectorAll('.cap-run-item').forEach((btn) => {
-      btn.addEventListener('click', () => runCapabilityById(btn.dataset.capId));
-    });
+    document.querySelectorAll('.cap-run-item').forEach((btn) => btn.addEventListener('click', () => runCapabilityById(btn.dataset.capId)));
   };
   document.getElementById('capSearch').addEventListener('input', renderCaps);
   document.getElementById('capCatSelect').addEventListener('change', renderCaps);
@@ -477,28 +901,17 @@ function runCapabilityById(capId) {
   if (capId.startsWith('math_') || capId.startsWith('fin_') || capId.startsWith('time_')) return openCalculatorTool();
   if (capId.startsWith('voice_')) return openVoiceTool();
   if (capId.startsWith('snip_')) return openSnippetsTool();
+  if (capId.startsWith('dict_') || capId.startsWith('learn_')) return openDictionaryTool();
   if (capId.startsWith('priv_')) return openPrivacyDashboard();
-  if (capId === 'pain_case_converter') {
-    applyTextToHost(convertCase(sel.text, 'title'), 'CASE_TITLE', sel);
-    return openSelectTool();
-  }
+  if (capId === 'pain_case_converter') { applyTextToHost(convertCase(sel.text, 'title'), 'CASE_TITLE', sel); return openSelectTool(); }
   if (capId === 'pain_word_char_count') {
     const st = countTextStats(sel.text);
     rwCanvas.innerHTML = `<div class="card"><strong>Word &amp; Character Counter</strong><p>${st.words} words • ${st.chars} chars (${st.charsNoSpaces} no spaces) • ${st.lines} lines • ~${st.readingMinutes} min read</p></div>`;
     return;
   }
-  if (capId === 'pain_dedupe_lines') {
-    applyTextToHost(deduplicateLines(sel.text, true), 'DEDUPE_LINES', sel);
-    return;
-  }
-  if (capId === 'pain_strip_whitespace') {
-    applyTextToHost(cleanWhitespace(sel.text), 'CLEAN_WHITESPACE', sel);
-    return;
-  }
-  if (capId === 'priv_redact_pii') {
-    applyTextToHost(maskSensitivePII(sel.text), 'MASK_PII', sel);
-    return;
-  }
+  if (capId === 'pain_dedupe_lines') { applyTextToHost(deduplicateLines(sel.text, true), 'DEDUPE_LINES', sel); return openSelectTool(); }
+  if (capId === 'pain_strip_whitespace') { applyTextToHost(cleanWhitespace(sel.text), 'CLEAN_WHITESPACE', sel); return openSelectTool(); }
+  if (capId === 'priv_redact_pii') { applyTextToHost(maskSensitivePII(sel.text), 'MASK_PII', sel); return openSelectTool(); }
   openSelectTool();
 }
 
@@ -510,11 +923,21 @@ function openPrivacyDashboard() {
       <strong>Septante Privacy &amp; Trust Dashboard</strong>
       <p style="font-size:13px;color:var(--muted)">Mode: <code>${privacyState.mode}</code> • Telemetry Opt-In: <code>${privacyState.telemetryOptIn}</code> • Raw text logging: <strong>NEVER</strong></p>
       <div class="row-actions">
+        <button id="togglePrivModeBtn" class="btn-small">Toggle Private Session</button>
+        <button id="exportBackupBtn" class="btn-small">Export Settings JSON</button>
         <button id="clearVaultBtn" class="btn-small">Clear Clipboard Vault</button>
       </div>
     </div>
   `;
-  document.getElementById('clearVaultBtn')?.addEventListener('click', () => { vault.clearAll(); openPrivacyDashboard(); });
+  document.getElementById('togglePrivModeBtn').addEventListener('click', () => {
+    privacyState.mode = privacyState.mode === 'private' ? 'offline_local' : 'private';
+    updatePolicyUI();
+    openPrivacyDashboard();
+  });
+  document.getElementById('exportBackupBtn').addEventListener('click', () => {
+    downloadExport('json', 'septante_settings_backup', [{ title: 'StyleProfile', content: JSON.stringify(styleProfile), collection: 'Settings', tags: [] }]);
+  });
+  document.getElementById('clearVaultBtn').addEventListener('click', () => { vault.clearAll(); openPrivacyDashboard(); });
 }
 
 function renderSuggestions() {
@@ -523,10 +946,14 @@ function renderSuggestions() {
     suggestionChips.innerHTML = '<span style="font-size:11px;color:var(--danger)">Password Mode</span>';
     return;
   }
+  if (typing.targetsFrozen) return;
   const list = typing.getSuggestions(currentWordBuffer, policy);
   suggestionChips.innerHTML = list.map((w) => `<button class="suggestion-chip">${escapeHtml(w)}</button>`).join('');
   suggestionChips.querySelectorAll('.suggestion-chip').forEach((btn) => {
+    btn.addEventListener('pointerdown', () => typing.freezeTargets());
+    btn.addEventListener('pointerup', () => typing.unfreezeTargets());
     btn.addEventListener('click', () => {
+      typing.unfreezeTargets();
       const replacement = btn.textContent;
       if (currentWordBuffer.length > 0) {
         const pos = hostInput.selectionStart;
@@ -541,36 +968,10 @@ function renderSuggestions() {
   });
 }
 
-function renderKeyboard() {
-  const policy = getPolicy();
-  const rows = policy.recommendedLayout === 'numeric'
-    ? [['1', '2', '3'], ['4', '5', '6'], ['7', '8', '9'], ['.', '0', '⌫']]
-    : [
-        ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'],
-        ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l'],
-        ['⇧', 'z', 'x', 'c', 'v', 'b', 'n', 'm', '⌫'],
-        ['123', '🌐', 'space', '.', '⏎'],
-      ];
-
-  keyboardKeys.innerHTML = rows.map((row) => `
-    <div class="key-row">
-      ${row.map((k) => {
-        const label = shiftOn && k.length === 1 ? k.toUpperCase() : k;
-        const cls = k === 'space' ? 'key space' : ['⇧', '⌫', '123', '🌐', '⏎'].includes(k) ? 'key fn' : 'key';
-        return `<button class="${cls}" data-key="${escapeHtml(k)}">${escapeHtml(label)}</button>`;
-      }).join('')}
-    </div>
-  `).join('');
-
 const ACCENT_MAP = {
-  e: ['é', 'è', 'ê', 'ë', '€'],
-  a: ['à', 'â', 'ä', 'æ', '@'],
-  c: ['ç', '©'],
-  n: ['ñ'],
-  o: ['ô', 'ö', 'œ', '°'],
-  u: ['ù', 'û', 'ü'],
-  s: ['ß', '$'],
-  i: ['î', 'ï'],
+  e: ['é', 'è', 'ê', 'ë', '€'], a: ['à', 'â', 'ä', 'æ', '@'], c: ['ç', '©'],
+  n: ['ñ'], o: ['ô', 'ö', 'œ', '°'], u: ['ù', 'û', 'ü'], s: ['ß', '$'], i: ['î', 'ï'],
+  '1': ['¹', '½'], '2': ['²', '⅔'], '3': ['³', '¾'], '0': ['°', '∅'],
 };
 
 function showAccentPopup(anchorEl, chars) {
@@ -582,15 +983,48 @@ function showAccentPopup(anchorEl, chars) {
   popup.style.top = `${Math.max(8, rect.top - 48)}px`;
   popup.innerHTML = chars.map((ch) => `<button type="button">${escapeHtml(ch)}</button>`).join('');
   popup.querySelectorAll('button').forEach((b) => {
-    b.addEventListener('click', () => {
-      triggerHaptic('tap', b);
-      insertAtCursor(b.textContent);
-      popup.remove();
-    });
+    b.addEventListener('click', () => { triggerHaptic('tap', b); insertAtCursor(b.textContent); popup.remove(); });
   });
   document.body.appendChild(popup);
   setTimeout(() => document.addEventListener('click', () => popup.remove(), { once: true }), 10);
 }
+
+function renderKeyboard() {
+  const policy = getPolicy();
+  let rows;
+  if (policy.recommendedLayout === 'numeric' || policy.recommendedLayout === 'decimal' || policy.recommendedLayout === 'phone') {
+    rows = [['1', '2', '3'], ['4', '5', '6'], ['7', '8', '9'], ['.', '0', '⌫']];
+  } else if (policy.recommendedLayout === 'math') {
+    rows = [['1', '2', '3', '+', '-'], ['4', '5', '6', '*', '/'], ['7', '8', '9', '^', '='], ['(', '0', ')', '.', '⌫']];
+  } else if (policy.recommendedLayout === 'code') {
+    rows = [
+      ['{', '}', '(', ')', '[', ']', ';', '=', '=>', '⌫'],
+      ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'],
+      ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l'],
+      ['⇧', 'z', 'x', 'c', 'v', 'b', 'n', 'm', 'space', '⏎'],
+    ];
+  } else {
+    rows = [
+      ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'],
+      ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l'],
+      ['⇧', 'z', 'x', 'c', 'v', 'b', 'n', 'm', '⌫'],
+      policy.recommendedLayout === 'email'
+        ? ['123', '@', 'space', '.com', '⏎']
+        : policy.recommendedLayout === 'url'
+        ? ['123', '/', 'space', '.', '⏎']
+        : ['123', '🌐', 'space', '.', '⏎'],
+    ];
+  }
+
+  keyboardKeys.innerHTML = rows.map((row) => `
+    <div class="key-row">
+      ${row.map((k) => {
+        const label = k === '⇧' && shiftState === 2 ? '⇪' : shiftState > 0 && k.length === 1 ? k.toUpperCase() : k;
+        const cls = k === 'space' ? 'key space' : ['⇧', '⌫', '123', '🌐', '⏎'].includes(k) ? 'key fn' : 'key';
+        return `<button class="${cls}" data-key="${escapeHtml(k)}">${escapeHtml(label)}</button>`;
+      }).join('')}
+    </div>
+  `).join('');
 
   keyboardKeys.querySelectorAll('.key').forEach((btn) => {
     let pressTimer = null;
@@ -599,11 +1033,7 @@ function showAccentPopup(anchorEl, chars) {
     btn.addEventListener('pointerdown', () => {
       longPressed = false;
       if (ACCENT_MAP[key]) {
-        pressTimer = setTimeout(() => {
-          longPressed = true;
-          triggerHaptic('long', btn);
-          showAccentPopup(btn, ACCENT_MAP[key]);
-        }, 380);
+        pressTimer = setTimeout(() => { longPressed = true; triggerHaptic('long', btn); showAccentPopup(btn, ACCENT_MAP[key]); }, 380);
       }
     });
     btn.addEventListener('pointerup', () => clearTimeout(pressTimer));
@@ -618,7 +1048,13 @@ function showAccentPopup(anchorEl, chars) {
 
 function handleKeyPress(k) {
   const policy = getPolicy();
-  if (k === '⇧') { shiftOn = !shiftOn; renderKeyboard(); return; }
+  if (k === '⇧') {
+    const now = Date.now();
+    shiftState = (now - lastShiftTap < 350) ? 2 : (shiftState === 0 ? 1 : 0);
+    lastShiftTap = now;
+    renderKeyboard();
+    return;
+  }
   if (k === '⌫') {
     const pos = hostInput.selectionStart;
     if (pos > 0) {
@@ -630,6 +1066,15 @@ function handleKeyPress(k) {
     return;
   }
   if (k === 'space' || k === '⏎') {
+    const now = Date.now();
+    if (k === 'space' && now - lastSpaceTap < 320 && typing.shouldInsertDoubleSpacePeriod(hostInput.value.slice(0, hostInput.selectionStart))) {
+      const pos = hostInput.selectionStart;
+      hostInput.value = hostInput.value.slice(0, pos - 1) + '. ' + hostInput.value.slice(pos);
+      hostInput.selectionStart = hostInput.selectionEnd = pos + 1;
+      lastSpaceTap = 0;
+      return;
+    }
+    if (k === 'space') lastSpaceTap = now;
     if (currentWordBuffer) {
       const res = typing.commitWord(currentWordBuffer, policy);
       if (res.autocorrected) {
@@ -652,12 +1097,35 @@ function handleKeyPress(k) {
     return;
   }
   if (k === '123' || k === '🌐') return;
-  const ch = shiftOn ? k.toUpperCase() : k;
-  if (shiftOn) { shiftOn = false; renderKeyboard(); }
+  const ch = shiftState > 0 && k.length === 1 ? k.toUpperCase() : k;
+  if (shiftState === 1) { shiftState = 0; renderKeyboard(); }
   currentWordBuffer += ch;
   insertAtCursor(ch);
   renderSuggestions();
 }
+
+// Drag & swipe gesture arbitration on dedicated Result Window zones
+let handleStartY = null;
+windowHandle.addEventListener('pointerdown', (e) => { handleStartY = e.clientY; });
+windowHandle.addEventListener('pointerup', (e) => {
+  if (handleStartY === null) return;
+  const dy = e.clientY - handleStartY;
+  handleStartY = null;
+  if (dy < -25) { book.expandStep(); renderWindowChrome(); }
+  else if (dy > 25) { book.collapseStep(); renderWindowChrome(); }
+});
+
+let topbarStartX = null;
+rwTopbar.addEventListener('pointerdown', (e) => { topbarStartX = e.clientX; });
+rwTopbar.addEventListener('pointerup', (e) => {
+  if (topbarStartX === null) return;
+  const dx = e.clientX - topbarStartX;
+  topbarStartX = null;
+  if (dx > 40) { book.swipeRight(); renderWelcome(); }
+  else if (dx < -40) { book.swipeLeft(); renderWelcome(); }
+});
+
+rwCanvas.addEventListener('scroll', () => book.saveDraftAndScroll(followupInput.value, rwCanvas.scrollTop));
 
 // Independent Toolbar Collapse Controls
 toggleTb1Btn.addEventListener('click', () => {
@@ -671,41 +1139,26 @@ toggleTb2Btn.addEventListener('click', () => {
   toggleTb2Btn.textContent = tb2Collapsed ? '▸ Toolbar 2 (7 Tools • Septante AI)' : '▾ Toolbar 2 (7 Tools • Septante AI)';
 });
 
-// Toolbar 1 Buttons (Undo, Redo, Cursor, Word Delete, Select All)
-document.getElementById('tbUndoBtn').addEventListener('click', () => {
-  const u = undoMgr.undo();
-  if (u) hostInput.value = u.restoredText;
-});
-document.getElementById('tbRedoBtn').addEventListener('click', () => {
-  const r = undoMgr.redo();
-  if (r) hostInput.value = r.appliedText;
-});
-document.getElementById('tbCursorLeftBtn').addEventListener('click', () => {
-  const p = Math.max(0, hostInput.selectionStart - 1);
-  hostInput.focus();
-  hostInput.selectionStart = hostInput.selectionEnd = p;
-});
-document.getElementById('tbCursorRightBtn').addEventListener('click', () => {
-  const p = Math.min(hostInput.value.length, hostInput.selectionStart + 1);
-  hostInput.focus();
-  hostInput.selectionStart = hostInput.selectionEnd = p;
-});
+// Toolbar 1 Controls
+document.getElementById('tbUndoBtn').addEventListener('click', () => { const u = undoMgr.undo(); if (u) hostInput.value = u.restoredText; });
+document.getElementById('tbRedoBtn').addEventListener('click', () => { const r = undoMgr.redo(); if (r) hostInput.value = r.appliedText; });
+document.getElementById('tbCursorLeftBtn').addEventListener('click', () => { const p = Math.max(0, hostInput.selectionStart - 1); hostInput.focus(); hostInput.selectionStart = hostInput.selectionEnd = p; });
+document.getElementById('tbCursorRightBtn').addEventListener('click', () => { const p = Math.min(hostInput.value.length, hostInput.selectionStart + 1); hostInput.focus(); hostInput.selectionStart = hostInput.selectionEnd = p; });
 document.getElementById('tbDelWordBtn').addEventListener('click', () => {
   const pos = hostInput.selectionStart;
-  const before = hostInput.value.slice(0, pos);
-  const trimmed = before.replace(/\S+\s*$/, '');
+  const trimmed = hostInput.value.slice(0, pos).replace(/\S+\s*$/, '');
   undoMgr.record({ operationType: 'DELETE_WORD', beforeText: hostInput.value, afterText: trimmed + hostInput.value.slice(pos) });
   hostInput.value = trimmed + hostInput.value.slice(pos);
   hostInput.selectionStart = hostInput.selectionEnd = trimmed.length;
 });
-document.getElementById('tbSelectAllBtn').addEventListener('click', () => {
-  hostInput.focus();
-  hostInput.select();
-});
+document.getElementById('tbSelectAllBtn').addEventListener('click', () => { hostInput.focus(); hostInput.select(); });
+document.getElementById('tbFindReplaceBtn').addEventListener('click', openFindReplaceTool);
+document.getElementById('tbHistoryBtn').addEventListener('click', openOperationHistory);
 
-// Toolbar 2 (7 Tools with Septante AI in 4th center slot)
+// Toolbar 2 Controls (7 Tools with Septante AI in 4th center slot)
 document.querySelectorAll('#toolbar2 .dock-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
+    triggerHaptic('ai', btn);
     const tool = btn.dataset.tool;
     if (tool === 'translate') openTranslateTool();
     else if (tool === 'clipboard') openVaultTool();
@@ -719,16 +1172,27 @@ document.querySelectorAll('#toolbar2 .dock-btn').forEach((btn) => {
 
 // Topbar & Result Window Controls
 fieldTypeSelect.addEventListener('change', updatePolicyUI);
+autocorrectModeSelect.addEventListener('change', () => { typing.mode = autocorrectModeSelect.value; });
+layoutModeSelect.addEventListener('change', () => {
+  const m = layoutModeSelect.value;
+  keyboardContainer.classList.toggle('one-left', m === 'one_left');
+  keyboardContainer.classList.toggle('one-right', m === 'one_right');
+  document.body.classList.toggle('high-contrast', m === 'high_contrast');
+  document.body.classList.toggle('dyslexia-spacing', m === 'dyslexia');
+  document.body.classList.toggle('reduced-motion', m === 'reduced_motion');
+});
 document.getElementById('themeToggle').addEventListener('click', () => {
   document.body.classList.toggle('theme-light');
   document.body.classList.toggle('theme-dark');
 });
+document.getElementById('tourBtn').addEventListener('click', openOnboardingTour);
 document.getElementById('privacyBtn').addEventListener('click', openPrivacyDashboard);
 document.getElementById('selectSampleBtn').addEventListener('click', openSelectTool);
 document.getElementById('saveClipBtn').addEventListener('click', () => {
   const res = vault.saveClip({ content: hostInput.value, sourceCaptureMethod: 'manual' });
   if (res.saved) openVaultTool();
 });
+document.getElementById('discListBtn').addEventListener('click', openDiscussionLibrary);
 document.getElementById('expandBtn').addEventListener('click', () => { book.expandStep(); renderWindowChrome(); });
 document.getElementById('collapseBtn').addEventListener('click', () => { book.collapseStep(); renderWindowChrome(); });
 document.getElementById('closeWindowBtn').addEventListener('click', () => { book.setWindowState('minimized'); renderWindowChrome(); });
@@ -741,7 +1205,7 @@ document.getElementById('followupSendBtn').addEventListener('click', () => {
   if (!q) return;
   followupInput.value = '';
   if (q.startsWith('/')) {
-    const prev = snippets.renderPreview(q, { name: 'Camille', email: 'camille@septante.ai' });
+    const prev = snippets.renderPreview(q, { name: 'Camille', email: 'camille@septante.ai', amount: '$500', ref: 'INV-42', deadline: '2026-12-31' });
     book.addMessage({ role: 'assistant', content: `Snippet Preview (${q}):\n${prev.rendered}` });
     renderWelcome();
     return;
@@ -749,10 +1213,15 @@ document.getElementById('followupSendBtn').addEventListener('click', () => {
   book.addMessage({ role: 'user', content: q });
   let reply;
   try {
-    const res = q.includes('=') ? solveLinearEquation(q) : evaluateExpression(q);
-    reply = res.solution !== undefined ? `x = ${res.solution}\n${res.steps.join('\n')}` : `${res.value}\n${res.steps.join('\n')}`;
+    const res = q.includes('x^2') && q.includes('=')
+      ? solveQuadraticEquation(q)
+      : q.includes('=')
+      ? solveLinearEquation(q)
+      : evaluateExpression(q);
+    reply = res.roots ? `Roots: ${res.roots.join(', ')}\n${res.steps.join('\n')}` : res.solution !== undefined ? `x = ${res.solution}\n${res.steps.join('\n')}` : `${res.value}\n${res.steps.join('\n')}`;
   } catch {
-    reply = `Septante AI (local): "${q}" — use Select, Translate, Calc, Vault, or 226+ Tools for deterministic execution.`;
+    const chained = runCustomInstruction(q, getSelectedOrAllText().text, { sourceLang: translator.sourceLang });
+    reply = chained.stepsApplied.length ? `${chained.note}\n\n${chained.text}` : `Septante AI (local): "${q}" — use Select, Translate, Calc, Vault, or 226+ Tools.`;
   }
   book.addMessage({ role: 'assistant', content: reply });
   renderWelcome();

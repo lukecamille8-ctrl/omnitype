@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SkillExecution",
+  "type": "object",
+  "required": ["execution_id", "skill_id", "skill_version", "granted_permissions", "status", "steps"],
+  "properties": {
+    "execution_id": { "type": "string" },
+    "skill_id": { "type": "string" },
+    "skill_version": { "type": "string" },
+    "signature": { "type": "string" },
+    "input_object_ids": { "type": "array", "items": { "type": "string" } },
+    "granted_permissions": { "type": "array", "items": { "type": "string" } },
+    "status": { "type": "string", "enum": ["permission_required", "running", "completed", "failed", "canceled"] },
+    "steps": { "type": "array", "items": { "type": "object" } },
+    "error": { "type": ["string", "null"] }
+  }
+}

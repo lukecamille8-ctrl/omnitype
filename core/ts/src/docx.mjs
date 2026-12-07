@@ -1,6 +1,7 @@
 /**
- * OmniType Local OOXML (.docx) Generator (Section 8)
- * Produces genuine, valid ZIP + WordprocessingML .docx packages locally with zero network calls.
+ * Septante v1 Local OOXML (.docx) Generator (Section 8)
+ * Supports templates (professional, simple, compact), Table of Contents, page breaks,
+ * metadata toggles, Unicode, and RTL (<w:bidi/>) with genuine ZIP CRC-32 packaging.
  */
 
 const CRC_TABLE = (() => {
@@ -32,10 +33,11 @@ function isRtlText(text) {
   return /[\u0591-\u07FF\uFB1D-\uFDFD\uFE70-\uFEFC]/.test(text);
 }
 
-function buildParagraphXml(text, style = null) {
+function buildParagraphXml(text, style = null, { pageBreakBefore = false } = {}) {
   const rtl = isRtlText(text);
   const pPrParts = [];
   if (style) pPrParts.push(`<w:pStyle w:val="${escapeXml(style)}"/>`);
+  if (pageBreakBefore) pPrParts.push('<w:pageBreakBefore/>');
   if (rtl) pPrParts.push('<w:bidi/>');
   const pPr = pPrParts.length ? `<w:pPr>${pPrParts.join('')}</w:pPr>` : '';
   const lines = String(text ?? '').split(/\r?\n/);
@@ -46,9 +48,6 @@ function buildParagraphXml(text, style = null) {
   return `<w:p>${pPr}${runs}</w:p>`;
 }
 
-/**
- * Creates a valid uncompressed (STORE) ZIP archive from { name, data } entries.
- */
 function buildZip(entries) {
   const enc = new TextEncoder();
   const localParts = [];
@@ -63,16 +62,13 @@ function buildZip(entries) {
     const localHeader = new Uint8Array(30 + nameBytes.length);
     const lv = new DataView(localHeader.buffer);
     lv.setUint32(0, 0x04034b50, true);
-    lv.setUint16(4, 20, true); // version needed
-    lv.setUint16(6, 0x0800, true); // UTF-8 flag
-    lv.setUint16(8, 0, true); // compression: STORE
-    lv.setUint16(10, 0, true);
-    lv.setUint16(12, 0, true);
+    lv.setUint16(4, 20, true);
+    lv.setUint16(6, 0x0800, true);
+    lv.setUint16(8, 0, true);
     lv.setUint32(14, crc, true);
     lv.setUint32(18, dataBytes.length, true);
     lv.setUint32(22, dataBytes.length, true);
     lv.setUint16(26, nameBytes.length, true);
-    lv.setUint16(28, 0, true);
     localHeader.set(nameBytes, 30);
 
     localParts.push(localHeader, dataBytes);
@@ -84,17 +80,10 @@ function buildZip(entries) {
     cv.setUint16(6, 20, true);
     cv.setUint16(8, 0x0800, true);
     cv.setUint16(10, 0, true);
-    cv.setUint16(12, 0, true);
-    cv.setUint16(14, 0, true);
     cv.setUint32(16, crc, true);
     cv.setUint32(20, dataBytes.length, true);
     cv.setUint32(24, dataBytes.length, true);
     cv.setUint16(28, nameBytes.length, true);
-    cv.setUint16(30, 0, true);
-    cv.setUint16(32, 0, true);
-    cv.setUint16(34, 0, true);
-    cv.setUint16(36, 0, true);
-    cv.setUint32(38, 0, true);
     cv.setUint32(42, offset, true);
     centralHeader.set(nameBytes, 46);
 
@@ -106,16 +95,12 @@ function buildZip(entries) {
   const eocd = new Uint8Array(22);
   const ev = new DataView(eocd.buffer);
   ev.setUint32(0, 0x06054b50, true);
-  ev.setUint16(4, 0, true);
-  ev.setUint16(6, 0, true);
   ev.setUint16(8, entries.length, true);
   ev.setUint16(10, entries.length, true);
   ev.setUint32(12, centralSize, true);
   ev.setUint32(16, offset, true);
-  ev.setUint16(20, 0, true);
 
-  const totalSize = offset + centralSize + eocd.length;
-  const out = new Uint8Array(totalSize);
+  const out = new Uint8Array(offset + centralSize + eocd.length);
   let cursor = 0;
   for (const p of [...localParts, ...centralParts, eocd]) {
     out.set(p, cursor);
@@ -124,10 +109,18 @@ function buildZip(entries) {
   return out;
 }
 
-/**
- * Generates a valid .docx binary (Uint8Array) from one or more clips/sections.
- */
-export function generateDocx({ title = 'OmniType Export', clips = [], includeMetadata = true } = {}) {
+export function generateDocx({
+  title = 'Septante Export',
+  clips = [],
+  includeMetadata = true,
+  includeToc = false,
+  pageBreaksBetweenClips = false,
+  template = 'professional',
+} = {}) {
+  const titleSize = template === 'compact' ? '34' : '44';
+  const h1Size = template === 'compact' ? '24' : '30';
+  const accentColor = template === 'simple' ? '111827' : '1E3A8A';
+
   const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
@@ -143,14 +136,19 @@ export function generateDocx({ title = 'OmniType Export', clips = [], includeMet
 
   const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
-  <w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:rPr><w:b/><w:sz w:val="44"/></w:rPr></w:style>
-  <w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:rPr><w:b/><w:sz w:val="30"/></w:rPr></w:style>
+  <w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:rPr><w:b/><w:color w:val="${accentColor}"/><w:sz w:val="${titleSize}"/></w:rPr></w:style>
+  <w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:rPr><w:b/><w:color w:val="${accentColor}"/><w:sz w:val="${h1Size}"/></w:rPr></w:style>
   <w:style w:type="paragraph" w:styleId="Subtitle"><w:name w:val="Subtitle"/><w:rPr><w:i/><w:color w:val="555555"/><w:sz w:val="20"/></w:rPr></w:style>
 </w:styles>`;
 
   const bodyParts = [buildParagraphXml(title, 'Title')];
-  for (const clip of clips) {
-    bodyParts.push(buildParagraphXml(clip.title || 'Clip', 'Heading1'));
+  if (includeToc && clips.length > 0) {
+    bodyParts.push(buildParagraphXml('Table of Contents', 'Heading1'));
+    clips.forEach((c, idx) => bodyParts.push(buildParagraphXml(`${idx + 1}. ${c.title || 'Clip'}`)));
+  }
+
+  clips.forEach((clip, idx) => {
+    bodyParts.push(buildParagraphXml(clip.title || 'Clip', 'Heading1', { pageBreakBefore: pageBreaksBetweenClips && idx > 0 }));
     if (includeMetadata) {
       const meta = [
         clip.created_at ? `Saved: ${clip.created_at}` : null,
@@ -160,7 +158,7 @@ export function generateDocx({ title = 'OmniType Export', clips = [], includeMet
       if (meta) bodyParts.push(buildParagraphXml(meta, 'Subtitle'));
     }
     bodyParts.push(buildParagraphXml(clip.content || ''));
-  }
+  });
 
   const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">

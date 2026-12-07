@@ -1,57 +1,72 @@
-# OmniType Master Feature Traceability Matrix
+# Septante v1 & Septante AI — Complete Requirement Traceability Matrix (Section 26)
 
-Status legend: `tested` | `implemented` | `in_progress` | `not_started` | `blocked` | `deferred`
+Status legend: `tested` | `implemented` | `not_started` | `blocked` | `deferred`
 
-## 1. Keyboard Core
+## Keyboard Core
 | Requirement | Status | Location / Notes |
 |---|---|---|
 | Native Android keyboard (`InputMethodService`) | `implemented` | `apps/android-ime/.../OmniInputMethodService.kt` |
 | Native iOS keyboard (`UIInputViewController`) | `blocked` | Requires macOS + Xcode |
-| Two-layer Suggestions + Omni Dock | `tested` (core) / `implemented` (web, android) | `apps/web/index.html`, `apps/android-ime/.../keyboard_view.xml` |
-| Independent Suggestions collapse | `implemented` | `apps/web/app.js` |
-| Pinned stable actions + unpinned contextual | `implemented` | `apps/web/index.html` |
-| Searchable More drawer (related capability search) | `tested` | `core/ts/src/actions.mjs` (`searchCapabilities`) |
-| Autocorrect modes + Correction Lock | `tested` | `core/ts/src/typing_engine.mjs` |
-| Field type adaptation & Password-safe restricted mode | `tested` | `core/ts/src/context.mjs`, `FieldPolicy.kt` |
-| Keyboard switch support (`showInputMethodPicker`) | `implemented` | `OmniInputMethodService.kt` |
-| Swipe/glide typing | `not_started` | Phase 2 |
+| Multilingual layouts & language switch | `implemented` | `apps/web/app.js`, `OmniInputMethodService.kt` |
+| Dual independently collapsible toolbars (Toolbar 1 Undo/Edit + Toolbar 2 7 Tools w/ Septante AI center) | `implemented` | `apps/web/index.html`, `apps/android-ime/.../keyboard_view.xml` |
+| Configurable Dock density & pinned stable slots | `implemented` | `apps/web/app.js`, `core/ts/src/actions.mjs` |
+| Searchable More drawer (related capability search + 226+ catalog) | `tested` | `core/ts/src/actions.mjs`, `core/ts/src/capabilities_catalog.mjs` |
+| Autocorrect modes (Off / Suggest / Conservative / Balanced / Aggressive) | `tested` | `core/ts/src/typing_engine.mjs`, `apps/web/index.html` |
+| Correction Lock & Undo autocorrect | `tested` | `core/ts/src/typing_engine.mjs` |
+| Personal dictionary & repeated-confirmation promotion | `tested` | `core/ts/src/typing_engine.mjs` |
+| Touch-freeze suggestion targets | `tested` | `core/ts/src/typing_engine.mjs`, `apps/web/app.js` |
+| Optional glide/swipe decoder | `tested` | `core/ts/src/typing_engine.mjs` (`decodeGlidePath`) |
+| Long-press accents/superscripts & haptic feedback | `implemented` | `apps/web/app.js`, `OmniInputMethodService.kt` |
+| Word/sentence delete, Caps Lock, Double-space period, Cursor movement | `implemented` | `apps/web/app.js`, `core/ts/src/typing_engine.mjs` |
+| One-handed left/right, High Contrast, Dyslexia, Reduced Motion | `implemented` | `apps/web/styles.css`, `apps/web/app.js` |
+| Field type adaptation (12 types) & Password-safe restricted mode | `tested` | `core/ts/src/context.mjs`, `FieldPolicy.kt` |
 
-## 2. Omni Result Window & Discussion Book
+## Septante AI Result Window & Discussion Book
 | Requirement | Status | Location / Notes |
 |---|---|---|
-| Above-keyboard integrated Result Window | `implemented` | `apps/web`, `apps/android-ime` |
-| Closed / Peek / Expanded / Focus / Minimized states | `tested` | `core/ts/src/discussion_book.mjs` |
-| 4-direction Discussion Book (swipe left/right + arrows) | `tested` | `core/ts/src/discussion_book.mjs` |
-| Single fresh-draft invariant (no infinite blank pages) | `tested` | `core/ts/src/discussion_book.mjs` |
-| Draft, scroll & state preservation per discussion | `tested` | `core/ts/src/discussion_book.mjs` |
+| Above-keyboard integrated Result Window (Closed/Peek/Expanded/Focus/Minimized) | `tested` | `core/ts/src/discussion_book.mjs`, `apps/web` |
+| Dedicated vertical resize drag handle & independent content scroll | `implemented` | `apps/web/app.js` |
+| 4-direction Discussion Book (swipe left/right + arrows, single fresh-draft invariant) | `tested` | `core/ts/src/discussion_book.mjs` |
+| Draft & scroll preservation, context isolation, library (pin/rename/search) | `tested` | `core/ts/src/discussion_book.mjs`, `apps/web/app.js` |
 
-## 3. Omni Select, Editing & Undo
+## Editing & Selection (Omni Select)
 | Requirement | Status | Location / Notes |
 |---|---|---|
-| Object classification (word, sentence, email, URL, math, code, table) | `tested` | `core/ts/src/objects.mjs` |
-| Contextual top-3 action recommendations | `tested` | `core/ts/src/actions.mjs` |
-| Word-level diff & Protected Spans warning | `tested` | `core/ts/src/diff_undo.mjs` |
-| Exact Omni Undo/Redo transaction stack | `tested` | `core/ts/src/diff_undo.mjs` |
+| Object classification (word, sentence, paragraph, email, url, address, date, time, money, number, equation, code, table, contact, message) | `tested` | `core/ts/src/objects.mjs` |
+| Word/Sentence/Paragraph/Email/Code/Table recommendations + Custom Instruction | `tested` | `core/ts/src/actions.mjs`, `core/ts/src/transform.mjs` |
+| Word-level diff, Protected Spans (names/numbers/dates/URLs/custom) & Exact Undo/Redo | `tested` | `core/ts/src/diff_undo.mjs` |
+| Operation History & Find/Replace | `implemented` | `core/ts/src/diff_undo.mjs`, `apps/web/app.js` |
 
-## 4. Translation & Voice
+## Translation & Languages
 | Requirement | Status | Location / Notes |
 |---|---|---|
-| Separate source/target buffers + staleness guard | `tested` | `core/ts/src/translate.mjs` |
-| Offline phrasebook + glossary protection + RTL flag | `tested` | `core/ts/src/translate.mjs` |
-| Android `SpeechRecognizer` + on-device check | `not_started` | Phase 2 |
-| iOS keyboard microphone | `blocked` | Apple Open Access prohibits mic in extension; companion app fallback |
+| Separate source/target buffers, staleness guard & segment updates | `tested` | `core/ts/src/translate.mjs` |
+| Auto-detect, Formality/Tone, Back-translation, Transliteration, RTL | `tested` | `core/ts/src/translate.mjs` |
+| Offline Language Pack Registry (Wi-Fi/storage/checksum checks) | `tested` | `core/ts/src/governance.mjs` |
 
-## 5. Clipboard & Vault + DOCX Export
+## Voice
 | Requirement | Status | Location / Notes |
 |---|---|---|
-| Scalable Vault (auto-title, retention, pin protection, search) | `tested` | `core/ts/src/clipboard_vault.mjs` |
-| Secret detection (API keys, JWTs, cards) | `tested` | `core/ts/src/clipboard_vault.mjs` |
-| Stack deduplication & compilation | `tested` | `core/ts/src/clipboard_vault.mjs` |
-| Local genuine OOXML `.docx` generator (Unicode + RTL) | `tested` | `core/ts/src/docx.mjs` (validated with Python `zipfile.testzip()`) |
+| Explicit mic activation, Pause/Resume/Stop, Waveform, Dictation vs Command mode | `implemented` | `apps/web/app.js` (simulated in web) |
+| Android `SpeechRecognizer` live audio integration | `not_started` | Phase 2 |
+| iOS keyboard extension microphone | `blocked` | Apple Open Access prohibits mic; companion app fallback |
 
-## 6. Math, Skills & Privacy
+## Clipboard Vault & DOCX/Multi-Format Export
 | Requirement | Status | Location / Notes |
 |---|---|---|
-| Deterministic math parser, linear solver & unit converter | `tested` | `core/ts/src/math.mjs` |
-| Declarative Skill manifest validator & executor | `tested` | `core/ts/src/skills.mjs`, `skills/built-in/` |
-| Telemetry scrubber & Privacy Dashboard | `tested` | `core/ts/src/privacy.mjs`, `apps/web/app.js` |
+| Scalable Vault, Auto-title, Retention, Pinned protection, Secret detection, Trash/Restore | `tested` | `core/ts/src/clipboard_vault.mjs` |
+| Clip versioning, Compare diff, Smart collections, Storage quota, Stack compile | `tested` | `core/ts/src/clipboard_vault.mjs` |
+| Android SQLite local Vault persistence | `implemented` | `apps/android-ime/.../SeptanteDatabaseHelper.kt` |
+| Local genuine OOXML `.docx` (Templates, TOC, Page breaks, Unicode, RTL) | `tested` | `core/ts/src/docx.mjs`, `DocxExporter.kt` |
+| TXT / Markdown / HTML / CSV / JSON exports | `tested` | `core/ts/src/exporters.mjs` |
+
+## Dictionary, Math, Work, Media, Skills & Trust
+| Requirement | Status | Location / Notes |
+|---|---|---|
+| Dictionary (IPA, syllables, conjugation, etymology, synonyms, flashcards) & Style Profile | `tested` | `core/ts/src/transform.mjs`, `core/ts/src/notes_study.mjs` |
+| Calculator (linear, quadratic, stats, SVG graph plotter, fractions, units, FX, loan, tip, margin, date diff) | `tested` | `core/ts/src/math.mjs`, `core/ts/src/utilities.mjs`, `MathEngine.kt` |
+| Snippets (`/signature`, dynamic vars), Notes, Meeting Minutes, Packing List | `tested` | `core/ts/src/snippets.mjs`, `core/ts/src/governance.mjs` |
+| Drawing/Signature Canvas (PNG export) & Music Chord Lookup + Web Audio preview | `tested` (chord) / `implemented` (canvas) | `apps/web/app.js`, `core/ts/src/governance.mjs` |
+| Declarative Skills Builder & Validator | `tested` | `core/ts/src/skills.mjs`, `skills/built-in/` |
+| Privacy Dashboard, Telemetry Scrubber & Zero-Content Feedback Lifecycle | `tested` | `core/ts/src/privacy.mjs`, `core/ts/src/governance.mjs` |
+| Sandboxed WASM/WASI third-party Skills marketplace & E2EE Sync Server | `deferred` | Phase 4–5 |

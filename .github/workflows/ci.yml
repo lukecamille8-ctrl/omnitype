@@ -1,4 +1,4 @@
-name: OmniType CI
+name: Septante CI
 
 on:
   push:
@@ -18,3 +18,17 @@ jobs:
         run: cd core/ts && node --test test/*.test.mjs
       - name: Syntax-check Web Simulator
         run: node --check apps/web/server.mjs && node --check apps/web/app.js
+
+  android-ime:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+      - name: Run Android Unit Tests & Build Debug APK
+        run: cd apps/android-ime && gradle testDebugUnitTest assembleDebug --no-daemon

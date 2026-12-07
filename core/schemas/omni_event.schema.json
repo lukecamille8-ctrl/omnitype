@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OmniEvent",
+  "type": "object",
+  "required": ["event_id", "discussion_id", "role", "created_at", "source", "privacy_label", "status"],
+  "properties": {
+    "event_id": { "type": "string" },
+    "discussion_id": { "type": "string" },
+    "role": { "type": "string", "enum": ["user", "assistant", "tool", "system_status"] },
+    "content_object_id": { "type": "string" },
+    "created_at": { "type": "string", "format": "date-time" },
+    "operation_id": { "type": "string" },
+    "source": { "type": "string", "enum": ["user_input", "local_tool", "platform", "web_provider", "cloud_model", "imported_clip", "voice"] },
+    "privacy_label": { "type": "string", "enum": ["offline_local", "private", "cloud_assisted", "sensitive_restricted"] },
+    "status": { "type": "string", "enum": ["pending", "streaming", "complete", "failed", "canceled"] },
+    "provider_model_version": { "type": "string" }
+  }
+}

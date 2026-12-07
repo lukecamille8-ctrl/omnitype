@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ModelRegistryEntry",
+  "type": "object",
+  "required": ["model_id", "version", "license", "checksum_sha256", "size_bytes", "tasks", "languages", "status"],
+  "properties": {
+    "model_id": { "type": "string" },
+    "version": { "type": "string" },
+    "license": { "type": "string" },
+    "source": { "type": "string" },
+    "checksum_sha256": { "type": "string" },
+    "size_bytes": { "type": "integer", "minimum": 0 },
+    "tasks": { "type": "array", "items": { "type": "string" } },
+    "languages": { "type": "array", "items": { "type": "string" } },
+    "quantization": { "type": "string" },
+    "privacy_declaration": { "type": "string" },
+    "status": { "type": "string", "enum": ["available", "installed", "deprecated", "disabled"] }
+  }
+}

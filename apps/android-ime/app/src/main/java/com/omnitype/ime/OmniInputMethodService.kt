@@ -16,12 +16,18 @@ import android.widget.TextView
 
 class OmniInputMethodService : InputMethodService() {
     private var rootView: View? = null
+    private var db: SeptanteDatabaseHelper? = null
     private var shiftOn = false
     private var tb1Collapsed = false
     private var tb2Collapsed = false
-    private var currentPolicy = FieldPolicy(false, false, true, true, "Septante v1 • Local")
+    private var currentPolicy = FieldPolicy(false, false, "alpha", true, true, "Septante v1 • alpha")
     private val undoStack = ArrayDeque<String>()
     private val redoStack = ArrayDeque<String>()
+
+    override fun onCreate() {
+        super.onCreate()
+        db = SeptanteDatabaseHelper(this)
+    }
 
     override fun onCreateInputView(): View {
         val view = layoutInflater.inflate(R.layout.keyboard_view, null)
@@ -59,22 +65,19 @@ class OmniInputMethodService : InputMethodService() {
             undoStack.addLast(next)
         }
         view.findViewById<Button>(R.id.tbCursorLeftBtn).setOnClickListener {
-            val before = currentInputConnection?.getTextBeforeCursor(1, 0) ?: ""
+            val before = currentInputConnection?.getTextBeforeCursor(1000, 0)?.toString().orEmpty()
             if (before.isNotEmpty()) {
-                val pos = (currentInputConnection?.getTextBeforeCursor(1000, 0)?.length ?: 1) - 1
-                currentInputConnection?.setSelection(pos, pos)
+                currentInputConnection?.setSelection(before.length - 1, before.length - 1)
             }
         }
         view.findViewById<Button>(R.id.tbCursorRightBtn).setOnClickListener {
-            val pos = (currentInputConnection?.getTextBeforeCursor(1000, 0)?.length ?: 0) + 1
-            currentInputConnection?.setSelection(pos, pos)
+            val before = currentInputConnection?.getTextBeforeCursor(1000, 0)?.toString().orEmpty()
+            currentInputConnection?.setSelection(before.length + 1, before.length + 1)
         }
         view.findViewById<Button>(R.id.tbDelWordBtn).setOnClickListener {
             val before = currentInputConnection?.getTextBeforeCursor(64, 0)?.toString().orEmpty()
             val match = Regex("\\S+\\s*$").find(before)
-            if (match != null) {
-                currentInputConnection?.deleteSurroundingText(match.value.length, 0)
-            }
+            if (match != null) currentInputConnection?.deleteSurroundingText(match.value.length, 0)
         }
         view.findViewById<Button>(R.id.tbSelectAllBtn).setOnClickListener {
             currentInputConnection?.performContextMenuAction(android.R.id.selectAll)
@@ -86,7 +89,17 @@ class OmniInputMethodService : InputMethodService() {
             rw.visibility = View.VISIBLE
         }
         view.findViewById<Button>(R.id.t2VaultBtn).setOnClickListener {
-            rwBody.text = "Septante Clipboard Vault ready (PIN-protected, auto-expiry, DOCX export)."
+            if (currentPolicy.isPasswordRestricted) {
+                rwBody.text = "Clipboard Vault disabled in password field."
+            } else {
+                val selected = currentInputConnection?.getSelectedText(0)?.toString().orEmpty()
+                if (selected.isNotEmpty()) {
+                    db?.saveClip(selected.take(40), selected)
+                }
+                val recent = db?.searchClips("").orEmpty()
+                rwBody.text = "Septante Vault (${recent.size} saved clips): " +
+                    (recent.take(3).joinToString(" | ") { it.title }.ifEmpty { "Highlight text & tap Vault to save." })
+            }
             rw.visibility = View.VISIBLE
         }
         view.findViewById<Button>(R.id.t2SelectBtn).setOnClickListener {
@@ -94,7 +107,7 @@ class OmniInputMethodService : InputMethodService() {
                 rwBody.text = "Selection actions disabled in password field."
             } else {
                 val selected = currentInputConnection?.getSelectedText(0)?.toString().orEmpty()
-                rwBody.text = if (selected.isNotEmpty()) "Selected: $selected" else "Highlight text in host app to transform with Septante AI."
+                rwBody.text = if (selected.isNotEmpty()) "Selected (${selected.length} chars): $selected" else "Highlight text in host app to transform with Septante AI."
             }
             rw.visibility = View.VISIBLE
         }
@@ -104,11 +117,16 @@ class OmniInputMethodService : InputMethodService() {
             rw.visibility = View.VISIBLE
         }
         view.findViewById<Button>(R.id.t2CalcBtn).setOnClickListener {
-            rwBody.text = "Deterministic Calculator & Unit Converter ready."
+            val selected = currentInputConnection?.getSelectedText(0)?.toString().orEmpty()
+            rwBody.text = if (selected.isNotEmpty()) {
+                runCatching { "Result: ${MathEngine.evaluate(selected)}" }.getOrElse { "Highlight a math expression like (2+3)*4 to solve locally." }
+            } else {
+                "Deterministic Calculator ready (2+3*4 = ${MathEngine.evaluate("2+3*4")}). Highlight expression & tap Calc."
+            }
             rw.visibility = View.VISIBLE
         }
         view.findViewById<Button>(R.id.t2VoiceBtn).setOnClickListener {
-            rwBody.text = "Septante Voice — explicit mic activation & Android on-device SpeechRecognizer check."
+            rwBody.text = "Septante Voice — explicit mic activation & Android on-device SpeechRecognizer availability check."
             rw.visibility = View.VISIBLE
         }
         view.findViewById<Button>(R.id.t2MoreBtn).setOnClickListener {
@@ -137,11 +155,16 @@ class OmniInputMethodService : InputMethodService() {
         val rows = if (currentPolicy.isNumeric) {
             listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf(".", "0", "⌫"))
         } else {
+            val bottom = when (currentPolicy.layoutMode) {
+                "email" -> listOf("@", "space", ".com", "⏎")
+                "url" -> listOf("/", "space", ".", "⏎")
+                else -> listOf("space", ".", "⏎")
+            }
             listOf(
                 listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p"),
                 listOf("a", "s", "d", "f", "g", "h", "j", "k", "l"),
                 listOf("⇧", "z", "x", "c", "v", "b", "n", "m", "⌫"),
-                listOf("space", ".", "⏎")
+                bottom
             )
         }
         for (row in rows) {
@@ -185,25 +208,21 @@ class OmniInputMethodService : InputMethodService() {
         triggerHaptic(isAiAction = false)
         val ic = currentInputConnection ?: return
         when (key) {
-            "⇧" -> {
-                shiftOn = !shiftOn
-                renderKeys()
-            }
+            "⇧" -> { shiftOn = !shiftOn; renderKeys() }
             "⌫" -> ic.deleteSurroundingText(1, 0)
-            "space" -> {
-                ic.commitText(" ", 1)
-                undoStack.addLast(" ")
-            }
+            "space" -> { ic.commitText(" ", 1); undoStack.addLast(" ") }
             "⏎" -> ic.commitText("\n", 1)
             else -> {
-                val out = if (shiftOn) key.uppercase() else key
+                val out = if (shiftOn && key.length == 1) key.uppercase() else key
                 ic.commitText(out, 1)
                 undoStack.addLast(out)
-                if (shiftOn) {
-                    shiftOn = false
-                    renderKeys()
-                }
+                if (shiftOn) { shiftOn = false; renderKeys() }
             }
         }
+    }
+
+    override fun onDestroy() {
+        db?.close()
+        super.onDestroy()
     }
 }

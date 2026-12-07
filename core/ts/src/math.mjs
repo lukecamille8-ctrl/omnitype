@@ -1,5 +1,5 @@
 /**
- * OmniType Deterministic Math, Algebra & Unit Conversion Engine (Section 10)
+ * Septante v1 Deterministic Math, Algebra, Statistics, Graphing & Unit/Currency Engine (Section 10)
  * Never uses eval() or LLM free-form arithmetic.
  */
 
@@ -11,9 +11,7 @@ const NUMBER_WORDS = {
 
 export function normalizeNaturalMath(input) {
   let s = (input ?? '').trim().toLowerCase();
-  // Handle "15% of 240"
   s = s.replace(/(\d+(?:\.\d+)?)\s*%\s*of\s*(\d+(?:\.\d+)?)/g, '($1 / 100) * $2');
-  // Handle "two root four" -> "2 * sqrt(4)"
   for (const [word, num] of Object.entries(NUMBER_WORDS)) {
     s = s.replace(new RegExp(`\\b${word}\\b`, 'g'), String(num));
   }
@@ -64,14 +62,14 @@ const FUNCS = {
   round: (x) => Math.round(x),
 };
 
-const CONSTANTS = { pi: Math.PI, e: Math.E };
-
-export function evaluateExpression(rawInput) {
+export function evaluateExpression(rawInput, variables = {}) {
   const expr = normalizeNaturalMath(rawInput);
   const tokens = tokenize(expr);
   let pos = 0;
   const peek = () => tokens[pos];
   const consume = () => tokens[pos++];
+
+  const constants = { pi: Math.PI, e: Math.E, ...variables };
 
   function parseExpr() {
     let left = parseTerm();
@@ -89,12 +87,8 @@ export function evaluateExpression(rawInput) {
       const op = consume().value;
       const right = parsePower();
       if (op === '*') left *= right;
-      else if (op === '/') {
-        if (right === 0) throw new Error('Division by zero');
-        left /= right;
-      } else {
-        left %= right;
-      }
+      else if (op === '/') { if (right === 0) throw new Error('Division by zero'); left /= right; }
+      else left %= right;
     }
     return left;
   }
@@ -103,8 +97,7 @@ export function evaluateExpression(rawInput) {
     let base = parseUnary();
     if (peek() && peek().type === 'op' && peek().value === '^') {
       consume();
-      const exp = parsePower();
-      return Math.pow(base, exp);
+      return Math.pow(base, parsePower());
     }
     return base;
   }
@@ -124,7 +117,7 @@ export function evaluateExpression(rawInput) {
     if (t.type === 'num') { consume(); return t.value; }
     if (t.type === 'id') {
       consume();
-      if (t.value in CONSTANTS) return CONSTANTS[t.value];
+      if (t.value in constants) return constants[t.value];
       if (t.value in FUNCS) {
         if (!peek() || peek().value !== '(') throw new Error(`Expected '(' after ${t.value}`);
         consume();
@@ -151,15 +144,10 @@ export function evaluateExpression(rawInput) {
   return { expression: expr, value: rounded, steps: [`Normalized: ${expr}`, `Result: ${rounded}`] };
 }
 
-/**
- * Solves simple linear equations of the form ax + b = c (e.g. "2x + 4 = 10", "3x - 9 = 0")
- */
 export function solveLinearEquation(raw) {
   const s = (raw ?? '').replace(/\s+/g, '').toLowerCase();
   const match = s.match(/^([+-]?\d*(?:\.\d+)?)x([+-]\d+(?:\.\d+)?)?=([+-]?\d+(?:\.\d+)?)$/);
-  if (!match) {
-    throw new Error('Only linear equations like "2x + 4 = 10" are supported by the local solver.');
-  }
+  if (!match) throw new Error('Expected linear equation like "2x + 4 = 10".');
   const aStr = match[1];
   const a = aStr === '' || aStr === '+' ? 1 : aStr === '-' ? -1 : parseFloat(aStr);
   const b = match[2] ? parseFloat(match[2]) : 0;
@@ -177,26 +165,133 @@ export function solveLinearEquation(raw) {
   };
 }
 
+/**
+ * Solves quadratic equations of the form ax^2 + bx + c = 0 (Section 10)
+ */
+export function solveQuadraticEquation(raw) {
+  const s = (raw ?? '').replace(/\s+/g, '').toLowerCase();
+  const m = s.match(/^([+-]?\d*(?:\.\d+)?)x\^2([+-]\d*(?:\.\d+)?)x([+-]\d+(?:\.\d+)?)?=0$/);
+  if (!m) throw new Error('Expected quadratic equation like "x^2 - 5x + 6 = 0".');
+  const parseCoeff = (str) => (str === '' || str === '+' ? 1 : str === '-' ? -1 : parseFloat(str));
+  const a = parseCoeff(m[1]);
+  const b = parseCoeff(m[2]);
+  const c = m[3] ? parseFloat(m[3]) : 0;
+  if (a === 0) throw new Error('Coefficient a cannot be 0.');
+  const d = b * b - 4 * a * c;
+  if (d < 0) {
+    const real = -b / (2 * a);
+    const imag = Math.sqrt(-d) / (2 * a);
+    return {
+      equation: raw.trim(),
+      discriminant: d,
+      roots: [`${real} + ${imag.toFixed(4)}i`, `${real} - ${imag.toFixed(4)}i`],
+      steps: [`Discriminant Δ = ${b}² - 4(${a})(${c}) = ${d} < 0 (complex roots)`],
+    };
+  }
+  const r1 = (-b + Math.sqrt(d)) / (2 * a);
+  const r2 = (-b - Math.sqrt(d)) / (2 * a);
+  return {
+    equation: raw.trim(),
+    discriminant: d,
+    roots: d === 0 ? [r1] : [r1, r2],
+    steps: [
+      `Discriminant Δ = ${b}² - 4(${a})(${c}) = ${d}`,
+      `Roots: x = (-b ± √Δ) / 2a → ${d === 0 ? r1 : `${r1}, ${r2}`}`,
+    ],
+  };
+}
+
+export function computeStatistics(numbers) {
+  const nums = numbers.map(Number).filter(Number.isFinite);
+  if (!nums.length) throw new Error('Provide at least one number');
+  const sorted = [...nums].sort((a, b) => a - b);
+  const sum = nums.reduce((a, b) => a + b, 0);
+  const mean = sum / nums.length;
+  const mid = Math.floor(sorted.length / 2);
+  const median = sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
+  const variance = nums.reduce((s, x) => s + Math.pow(x - mean, 2), 0) / nums.length;
+  return {
+    count: nums.length,
+    sum: Number(sum.toPrecision(10)),
+    mean: Number(mean.toPrecision(10)),
+    median,
+    min: sorted[0],
+    max: sorted[sorted.length - 1],
+    stdDev: Number(Math.sqrt(variance).toPrecision(8)),
+  };
+}
+
+export function samplePlotPoints(expr, xMin = -5, xMax = 5, count = 41) {
+  const clean = (expr ?? '').replace(/^y\s*=\s*/i, '').trim() || 'x^2';
+  const pts = [];
+  for (let i = 0; i < count; i++) {
+    const x = xMin + ((xMax - xMin) * i) / (count - 1);
+    try {
+      const { value: y } = evaluateExpression(clean, { x });
+      if (Number.isFinite(y)) pts.push({ x: Number(x.toFixed(3)), y: Number(y.toFixed(4)) });
+    } catch { /* skip undefined points */ }
+  }
+  return pts;
+}
+
+export function simplifyFraction(numerator, denominator) {
+  if (denominator === 0) throw new Error('Denominator cannot be 0');
+  const gcd = (a, b) => (b === 0 ? Math.abs(a) : gcd(b, a % b));
+  const g = gcd(numerator, denominator);
+  return { numerator: numerator / g, denominator: denominator / g, decimal: numerator / denominator };
+}
+
 const LENGTH_TO_M = { m: 1, km: 1000, cm: 0.01, mm: 0.001, mi: 1609.344, yd: 0.9144, ft: 0.3048, in: 0.0254 };
 const MASS_TO_KG = { kg: 1, g: 0.001, mg: 1e-6, lb: 0.45359237, oz: 0.028349523125 };
 const DATA_TO_B = { b: 1, kb: 1000, mb: 1e6, gb: 1e9, tb: 1e12, kib: 1024, mib: 1048576, gib: 1073741824 };
+const SPEED_TO_MPS = { mps: 1, kph: 1 / 3.6, mph: 0.44704, knot: 0.514444 };
+const AREA_TO_M2 = { m2: 1, km2: 1e6, ft2: 0.09290304, acre: 4046.8564224, ha: 10000 };
+const VOL_TO_L = { l: 1, ml: 0.001, gal: 3.785411784, cup: 0.2365882365 };
+const TIME_TO_S = { s: 1, min: 60, h: 3600, d: 86400, wk: 604800 };
+const ENERGY_TO_J = { j: 1, kj: 1000, kcal: 4184, wh: 3600 };
+const PRESS_TO_PA = { pa: 1, kpa: 1000, bar: 100000, psi: 6894.75729 };
 
 export function convertUnit(value, fromUnit, toUnit) {
   const from = fromUnit.toLowerCase();
   const to = toUnit.toLowerCase();
 
   if (['c', 'f', 'k'].includes(from) && ['c', 'f', 'k'].includes(to)) {
-    let celsius = from === 'c' ? value : from === 'f' ? (value - 32) * (5 / 9) : value - 273.15;
-    let out = to === 'c' ? celsius : to === 'f' ? celsius * (9 / 5) + 32 : celsius + 273.15;
+    const celsius = from === 'c' ? value : from === 'f' ? (value - 32) * (5 / 9) : value - 273.15;
+    const out = to === 'c' ? celsius : to === 'f' ? celsius * (9 / 5) + 32 : celsius + 273.15;
     return { value: Number(out.toPrecision(10)), from, to, category: 'temperature' };
   }
 
-  for (const [category, table] of [['length', LENGTH_TO_M], ['mass', MASS_TO_KG], ['data', DATA_TO_B]]) {
+  const tables = [
+    ['length', LENGTH_TO_M], ['mass', MASS_TO_KG], ['data', DATA_TO_B],
+    ['speed', SPEED_TO_MPS], ['area', AREA_TO_M2], ['volume', VOL_TO_L],
+    ['time', TIME_TO_S], ['energy', ENERGY_TO_J], ['pressure', PRESS_TO_PA],
+  ];
+  for (const [category, table] of tables) {
     if (from in table && to in table) {
-      const base = value * table[from];
-      const out = base / table[to];
+      const out = (value * table[from]) / table[to];
       return { value: Number(out.toPrecision(10)), from, to, category };
     }
   }
   throw new Error(`Unsupported unit conversion: ${fromUnit} -> ${toUnit}`);
+}
+
+const OFFLINE_USD_RATES = {
+  USD: 1.0, EUR: 0.92, GBP: 0.79, CAD: 1.4, NGN: 1550, XAF: 605, JPY: 150,
+};
+
+export function convertCurrencyOffline(amount, fromCurrency, toCurrency) {
+  const f = fromCurrency.toUpperCase();
+  const t = toCurrency.toUpperCase();
+  if (!(f in OFFLINE_USD_RATES) || !(t in OFFLINE_USD_RATES)) {
+    throw new Error(`Currency ${f} or ${t} not in offline reference table.`);
+  }
+  const usd = amount / OFFLINE_USD_RATES[f];
+  const converted = usd * OFFLINE_USD_RATES[t];
+  return {
+    amount,
+    from: f,
+    to: t,
+    converted: Number(converted.toFixed(2)),
+    source: 'Offline static reference table (2026-12-07 snapshot — connect live FX for market rates)',
+  };
 }

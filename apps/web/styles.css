@@ -252,6 +252,14 @@ button:hover { border-color: var(--accent); }
   transform: scale(0.94);
   box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.45);
 }
+.keyboard-container.one-left { max-width: 78%; margin-right: auto; }
+.keyboard-container.one-right { max-width: 78%; margin-left: auto; }
+body.high-contrast { --bg: #000000; --surface: #0a0a0a; --surface-2: #141414; --text: #ffffff; --border: #ffffff; --key-bg: #111111; --key-fn: #222222; }
+body.dyslexia-spacing { letter-spacing: 0.06em; word-spacing: 0.14em; }
+body.reduced-motion * { transition: none !important; animation: none !important; }
+.draw-canvas { border: 1px solid var(--border); border-radius: 10px; background: #ffffff; cursor: crosshair; touch-action: none; }
+.waveform-bar { display: inline-block; width: 4px; background: var(--lime); border-radius: 2px; margin-right: 2px; }
+
 .key.fn { flex: 1.4; background: var(--key-fn); font-size: 13px; }
 .key.space { flex: 4.5; font-size: 13px; }
 .accent-popup {

@@ -1,8 +1,10 @@
 /**
- * OmniType Clipboard & Vault (Section 7 & 33.5)
- * Scalable personal clip library with auto-titling, retention, pinning, secret detection, stacks, and search.
+ * Septante v1 Clipboard & Vault (Section 7 & 33.5)
+ * Scalable personal clip library with auto-titling, retention, pinning, secret detection,
+ * version history, diff comparison, smart collections, storage quota & stack compilation.
  */
 import { classifyTextObject } from './objects.mjs';
+import { computeWordDiff } from './diff_undo.mjs';
 
 const RETENTION_MS = {
   '1h': 3600 * 1000,
@@ -104,6 +106,37 @@ export class ClipboardVault {
     return { saved: true, clip };
   }
 
+  /**
+   * Saves edited/transformed text as a new version without silently destroying original (Section 7.7).
+   */
+  editClipVersion(clipId, newContent, note = 'Edited') {
+    const clip = this.clips.find((c) => c.clip_id === clipId);
+    if (!clip) return null;
+    clip.versions.push({
+      content: clip.content,
+      saved_at: new Date().toISOString(),
+      note,
+    });
+    clip.content = newContent;
+    clip.size_bytes = new TextEncoder().encode(newContent).length;
+    clip.last_used_at = new Date().toISOString();
+    return clip;
+  }
+
+  compareClips(clipIdA, clipIdB) {
+    const a = this.clips.find((c) => c.clip_id === clipIdA);
+    const b = this.clips.find((c) => c.clip_id === clipIdB);
+    if (!a || !b) return null;
+    return computeWordDiff(a.content, b.content);
+  }
+
+  setCustomExpiry(clipId, expiresAtIso) {
+    const clip = this.clips.find((c) => c.clip_id === clipId);
+    if (!clip || clip.is_pinned) return null;
+    clip.expires_at = expiresAtIso;
+    return clip;
+  }
+
   renameClip(clipId, newTitle) {
     const clip = this.clips.find((c) => c.clip_id === clipId);
     if (!clip || !newTitle.trim()) return null;
@@ -125,9 +158,12 @@ export class ClipboardVault {
     return clip;
   }
 
-  /**
-   * Moves expired, non-pinned clips to trash (Section 7.5: pinned clips never auto-expire).
-   */
+  toggleFavorite(clipId) {
+    const clip = this.clips.find((c) => c.clip_id === clipId);
+    if (clip) clip.is_favorite = !clip.is_favorite;
+    return clip;
+  }
+
   purgeExpired(nowMs = Date.now()) {
     let movedToTrash = 0;
     for (const clip of this.clips) {
@@ -152,15 +188,43 @@ export class ClipboardVault {
     return clip;
   }
 
+  deleteForever(clipId) {
+    this.clips = this.clips.filter((c) => c.clip_id !== clipId);
+  }
+
   clearAll() {
     this.clips = [];
   }
 
-  search(query = '', { collection = null, includeTrashed = false } = {}) {
+  getStorageUsage() {
+    const usedBytes = this.clips.reduce((s, c) => s + (c.size_bytes || 0), 0);
+    const percent = Number(((usedBytes / this.maxBytes) * 100).toFixed(2));
+    return { usedBytes, maxBytes: this.maxBytes, percent, warning: percent > 85 };
+  }
+
+  getSmartCollections() {
+    const active = this.clips.filter((c) => !c.is_trashed);
+    return {
+      all: active.length,
+      pinned: active.filter((c) => c.is_pinned).length,
+      favorites: active.filter((c) => c.is_favorite).length,
+      sensitive: active.filter((c) => c.is_sensitive).length,
+      links: active.filter((c) => c.clip_type === 'url').length,
+      code: active.filter((c) => c.clip_type === 'code').length,
+      trash: this.clips.filter((c) => c.is_trashed).length,
+    };
+  }
+
+  search(query = '', { collection = null, includeTrashed = false, onlyTrashed = false, smartFilter = null } = {}) {
     const q = query.trim().toLowerCase();
     return this.clips.filter((c) => {
-      if (!includeTrashed && c.is_trashed) return false;
+      if (onlyTrashed) { if (!c.is_trashed) return false; }
+      else if (!includeTrashed && c.is_trashed) return false;
       if (collection && c.collection !== collection) return false;
+      if (smartFilter === 'pinned' && !c.is_pinned) return false;
+      if (smartFilter === 'favorites' && !c.is_favorite) return false;
+      if (smartFilter === 'links' && c.clip_type !== 'url') return false;
+      if (smartFilter === 'code' && c.clip_type !== 'code') return false;
       if (!q) return true;
       return (
         c.title.toLowerCase().includes(q) ||
@@ -177,31 +241,21 @@ export class ClipboardVault {
     return this.clips.filter((c) => c.clip_id !== clipId && !c.is_trashed && c.fingerprint === target.fingerprint);
   }
 
-  /**
-   * Combines a stack of clips into a deduplicated, provenance-preserving summary document (Section 7.8).
-   */
   compileStack(clipIds, stackTitle = 'Compiled Research Stack') {
     const selected = this.clips.filter((c) => clipIds.includes(c.clip_id) && !c.is_trashed);
     const seen = new Set();
     const unique = [];
     for (const c of selected) {
       const key = c.fingerprint || c.clip_id;
-      if (!seen.has(key)) {
-        seen.add(key);
-        unique.push(c);
-      }
+      if (!seen.has(key)) { seen.add(key); unique.push(c); }
     }
     return {
       title: stackTitle,
       totalSelected: selected.length,
       deduplicatedCount: unique.length,
       items: unique.map((c) => ({
-        clip_id: c.clip_id,
-        title: c.title,
-        content: c.content,
-        created_at: c.created_at,
-        tags: c.tags,
-        collection: c.collection,
+        clip_id: c.clip_id, title: c.title, content: c.content,
+        created_at: c.created_at, tags: c.tags, collection: c.collection,
       })),
     };
   }

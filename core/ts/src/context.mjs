@@ -1,6 +1,6 @@
 /**
- * OmniType Context Engine — Field Type & Security Policy
- * Enforces password/secure field restricted mode (Section 2.8 & 20.2).
+ * Septante v1 Context Engine — Field Type & Security Policy (Section 2.8 & 20.2)
+ * Enforces password/secure field restricted mode across all 12 platform input types.
  */
 
 export const FIELD_TYPES = [
@@ -13,18 +13,14 @@ export const FIELD_TYPES = [
   'phone',
   'password',
   'code',
+  'math',
   'long_form',
   'chat',
 ];
 
-/**
- * @param {string} fieldType
- */
 export function getFieldPolicy(fieldType = 'plain') {
   const normalized = FIELD_TYPES.includes(fieldType) ? fieldType : 'plain';
-  const isPassword = normalized === 'password';
-
-  if (isPassword) {
+  if (normalized === 'password') {
     return {
       fieldType: 'password',
       restrictedMode: true,
@@ -44,6 +40,8 @@ export function getFieldPolicy(fieldType = 'plain') {
     phone: 'phone',
     email: 'email',
     url: 'url',
+    code: 'code',
+    math: 'math',
   };
 
   return {

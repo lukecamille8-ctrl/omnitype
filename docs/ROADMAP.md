@@ -1,0 +1,16 @@
+# OmniType Delivery Roadmap
+
+- **Phase 0 — Repository & Platform Foundation:** Repo setup, schemas, docs, Android `InputMethodService` shell, `EditorInfo` field adaptation, basic typing, 2-layer Suggestions + Omni Dock, Result Window shell, CI/tests.
+- **Phase 1 — Core Omni Experience (Current Focus):**
+  - Core TS deterministic runtime (`core/ts`) + unit tests
+  - 4-direction Discussion Book Result Window
+  - Omni Select + Object Classifier + Diff/Undo transactions + Protected Spans
+  - Deterministic Calculator & Unit Converter
+  - Omni Clipboard & Vault (retention, pinning, tags, stacks, secret detection, search)
+  - Local genuine OOXML `.docx` generator
+  - Privacy Dashboard & Telemetry Scrubber
+  - Interactive Web Simulator (`apps/web`) + Android IME (`apps/android-ime`)
+- **Phase 2 — Multilingual & Voice:** Translation Composer & Preview (buffer separation, staleness guard), glossary protection, Android `SpeechRecognizer` with on-device check.
+- **Phase 3 — Productivity Suite:** Notes, templates/snippets with dynamic variables, task extraction, research/search cards.
+- **Phase 4 — Personal Knowledge & Automation:** Personal Skills builder, declarative Skill runtime, E2EE sync protocol.
+- **Phase 5 — Platform Ecosystem:** Sandboxed WASM/WASI third-party Skills, marketplace, enterprise admin/SSO.

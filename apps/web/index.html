@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OmniType — Type. Think. Do.</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body class="theme-dark">
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="omni-mark">⌘</span>
+        <div>
+          <h1>OmniType</h1>
+          <p class="subtitle">Type. Think. Do. — Interactive Keyboard &amp; Result Window Simulator</p>
+        </div>
+      </div>
+      <div class="topbar-controls">
+        <label>Field Type:
+          <select id="fieldTypeSelect">
+            <option value="plain">Plain Text</option>
+            <option value="email">Email</option>
+            <option value="url">URL</option>
+            <option value="numeric">Numeric</option>
+            <option value="password">Password (Restricted)</option>
+          </select>
+        </label>
+        <button id="themeToggle" class="btn-secondary">Toggle Light/Dark</button>
+        <button id="privacyBtn" class="btn-secondary">Privacy Dashboard</button>
+      </div>
+    </header>
+
+    <!-- Simulated Host App -->
+    <section class="host-app">
+      <div class="host-header">
+        <span>Host Application Field</span>
+        <span id="policyBadge" class="badge badge-ok">Local-First Active</span>
+      </div>
+      <textarea id="hostInput" rows="5" placeholder="Type here with the OmniType keyboard below, or highlight any text (e.g. 'Hey, pls recieve teh $500 report on 2026-12-31 asap') to trigger Omni Select...">Hey, pls recieve teh $500 report on 2026-12-31 asap. Also visit https://example.com?utm_source=test</textarea>
+      <div class="host-actions">
+        <button id="selectSampleBtn" class="btn-small">Select All &amp; Analyze</button>
+        <button id="saveClipBtn" class="btn-small">Save to Clipboard Vault</button>
+        <span id="autocorrectNotice" class="autocorrect-notice hidden"></span>
+      </div>
+    </section>
+
+    <!-- OmniType Keyboard + Integrated Result Window -->
+    <section class="keyboard-container" aria-label="OmniType Keyboard">
+      <!-- Omni Result Window (Section 3) -->
+      <div id="resultWindow" class="result-window state-expanded" role="region" aria-label="Omni Result Window">
+        <div id="windowHandle" class="window-handle" title="Drag or use buttons to resize Result Window">
+          <span class="handle-bar"></span>
+          <div class="handle-buttons">
+            <button id="collapseBtn" class="icon-btn" title="Collapse Window">▼</button>
+            <button id="expandBtn" class="icon-btn" title="Expand Window">▲</button>
+            <button id="closeWindowBtn" class="icon-btn" title="Close Window">✕</button>
+          </div>
+        </div>
+
+        <div class="rw-topbar">
+          <div class="rw-title-group">
+            <span class="omni-pill">OMNI</span>
+            <strong id="rwTitle">Welcome to OmniType</strong>
+            <span id="rwPrivacyLabel" class="privacy-chip">Local</span>
+          </div>
+          <div class="rw-nav">
+            <button id="prevDiscBtn" class="icon-btn" title="Previous Discussion (Swipe Right)">◀</button>
+            <span id="discCounter" class="disc-counter">1 / 1</span>
+            <button id="nextDiscBtn" class="icon-btn" title="Next / Fresh Discussion (Swipe Left)">▶</button>
+          </div>
+        </div>
+
+        <div id="rwCanvas" class="rw-canvas">
+          <!-- Dynamic Renderer Content -->
+        </div>
+
+        <div class="rw-followup">
+          <input id="followupInput" type="text" placeholder="Ask Omni, enter math (e.g. 2x + 4 = 10), or custom instruction..." />
+          <button id="followupSendBtn" class="btn-primary">Run</button>
+        </div>
+      </div>
+
+      <!-- Minimized Reopen Pill -->
+      <div id="minimizedBar" class="minimized-bar hidden">
+        <button id="reopenWindowBtn" class="btn-small">⌘ Reopen Omni Result Window</button>
+      </div>
+
+      <!-- Layer A: Typing Suggestions -->
+      <div class="layer-suggestions-wrap">
+        <div id="suggestionsLayer" class="suggestions-layer">
+          <div id="suggestionChips" class="suggestion-chips"></div>
+          <button id="toggleSuggestionsBtn" class="icon-btn" title="Collapse Suggestions">▾</button>
+        </div>
+      </div>
+
+      <!-- Layer B: Omni Dock -->
+      <div id="omniDock" class="omni-dock">
+        <div class="dock-pinned">
+          <button class="dock-btn" data-tool="translate">🌐 Translate</button>
+          <button class="dock-btn" data-tool="calculator">🧮 Calc</button>
+          <button class="dock-btn" data-tool="clipboard">📋 Vault</button>
+          <button class="dock-btn" data-tool="select">✨ Select</button>
+          <button class="dock-btn" data-tool="undo" id="dockUndoBtn">↩ Undo</button>
+        </div>
+        <div class="dock-unpinned">
+          <button class="dock-btn dock-ctx" data-tool="dictionary">📖 Define</button>
+          <button class="dock-btn dock-ctx" data-tool="skills">⚡ Skills</button>
+          <button class="dock-btn" data-tool="more">⋯ More</button>
+        </div>
+      </div>
+
+      <!-- Native-style Keyboard Keys -->
+      <div id="keyboardKeys" class="keyboard-keys"></div>
+    </section>
+  </div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+{
+  "id": "builtin.polish-and-translate-fr",
+  "name": "Polish & Translate to French",
+  "version": "1.0.0",
+  "description": "Proofreads selected text locally and translates it to French.",
+  "author": "OmniType",
+  "license": "MIT",
+  "input_types": ["sentence", "paragraph"],
+  "output_type": "translation",
+  "permissions": ["text.read_selection", "text.transform"],
+  "local_only": true,
+  "steps": [
+    { "action": "PROOFREAD" },
+    { "action": "TRANSLATE", "options": { "sourceLang": "en", "targetLang": "fr" } }
+  ]
+}

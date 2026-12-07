@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SkillManifest",
+  "type": "object",
+  "required": ["id", "name", "version", "description", "author", "license", "input_types", "output_type", "permissions", "local_only", "steps"],
+  "properties": {
+    "id": { "type": "string" },
+    "name": { "type": "string" },
+    "version": { "type": "string" },
+    "description": { "type": "string" },
+    "author": { "type": "string" },
+    "license": { "type": "string" },
+    "input_types": { "type": "array", "items": { "type": "string" } },
+    "output_type": { "type": "string" },
+    "permissions": { "type": "array", "items": { "type": "string" } },
+    "local_only": { "type": "boolean" },
+    "steps": { "type": "array", "items": { "type": "object" } }
+  }
+}

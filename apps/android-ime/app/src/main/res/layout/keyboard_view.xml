@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="#0C1220"
+    android:orientation="vertical"
+    android:padding="4dp">
+
+    <!-- Omni Result Window (Section 3) -->
+    <LinearLayout
+        android:id="@+id/resultWindow"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="#1E2A42"
+        android:orientation="vertical"
+        android:padding="8dp"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/rwTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="OMNI • Local"
+                android:textColor="#F5F3EE"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/rwCloseBtn"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:text="✕"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/rwBody"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textColor="#F5F3EE"
+            android:textSize="13sp" />
+    </LinearLayout>
+
+    <!-- Layer A: Typing Suggestions -->
+    <LinearLayout
+        android:id="@+id/suggestionsLayer"
+        android:layout_width="match_parent"
+        android:layout_height="36dp"
+        android:background="#151E30"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="8dp">
+
+        <TextView
+            android:id="@+id/policyStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="OmniType • Local-First"
+            android:textColor="#10B981"
+            android:textSize="12sp" />
+    </LinearLayout>
+
+    <!-- Layer B: Omni Dock -->
+    <HorizontalScrollView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="#151E30">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:padding="4dp">
+
+            <Button
+                android:id="@+id/dockSelectBtn"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:text="Select"
+                android:textSize="11sp" />
+
+            <Button
+                android:id="@+id/dockCalcBtn"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:text="Calc"
+                android:textSize="11sp" />
+
+            <Button
+                android:id="@+id/dockUndoBtn"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:text="Undo"
+                android:textSize="11sp" />
+
+            <Button
+                android:id="@+id/dockSwitchImeBtn"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:text="Globe"
+                android:textSize="11sp" />
+        </LinearLayout>
+    </HorizontalScrollView>
+
+    <!-- Native Key Grid Container -->
+    <LinearLayout
+        android:id="@+id/keysContainer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingTop="4dp" />
+
+</LinearLayout>

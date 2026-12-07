@@ -1,0 +1,29 @@
+# OS & Editor
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
+
+# Node / Web
+node_modules/
+dist/
+coverage/
+
+# Android / Gradle
+.gradle/
+build/
+local.properties
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# Rust (if added later)
+target/
+
+# Env / Secrets
+.env
+.env.*
+*.keystore
+*.jks

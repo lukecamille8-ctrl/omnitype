@@ -1,0 +1,15 @@
+{
+  "id": "builtin.email-to-tasks",
+  "name": "Email to Action Checklist",
+  "version": "1.0.0",
+  "description": "Professionalizes an email excerpt and extracts actionable checklist items.",
+  "author": "OmniType",
+  "license": "MIT",
+  "input_types": ["email", "paragraph"],
+  "output_type": "checklist",
+  "permissions": ["text.read_selection"],
+  "local_only": true,
+  "steps": [
+    { "action": "EXTRACT_TASKS" }
+  ]
+}

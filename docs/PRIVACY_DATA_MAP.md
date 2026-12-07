@@ -1,0 +1,17 @@
+# Privacy Data-Flow Inventory
+
+## 1. Privacy Modes
+
+- **Offline / Local Mode:** All typing, autocorrect, math, unit conversion, local dictionary, clipboard vault, DOCX export, and deterministic rewriting run strictly on-device. Zero network calls.
+- **Private Mode:** Cloud processing disabled; current discussion not retained after close.
+- **Cloud-Assisted Mode:** Only user-initiated requests with explicit disclosure send minimized query/selection text to the selected provider.
+- **Sensitive-Field Mode (Password / OTP / Credit Card):** Automatically triggered by `EditorInfo` / `UITextInputTraits.isSecureTextEntry`. Disables cloud AI, translation, clipboard capture, learned personalization, and telemetry.
+
+## 2. Data Classification & Telemetry Rules
+
+| Data Category | Examples | Storage | Telemetry Allowed? | Cloud Transmission? |
+|---|---|---|---|---|
+| **Highly Sensitive / Credential** | Passwords, PINs, OTPs, private keys | Never stored by Omni | **NEVER** | **NEVER** |
+| **Sensitive** | Financial, health, personal IDs, flagged clips | Encrypted Vault (local) | **NEVER** | Explicit user confirmation + warning only |
+| **Personal** | Saved clips, notes, discussions, personal dictionary | Local SQLite/Vault (optional E2EE sync) | **NEVER** (no raw text) | Only when user invokes cloud tool/sync |
+| **Operational Metrics** | Crash stack (scrubbed), latency ms, feature count | Local / opt-in aggregate | Yes (scrubbed, opt-out available) | Aggregate only |

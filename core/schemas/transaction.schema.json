@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OmniOperationTransaction",
+  "type": "object",
+  "required": ["operation_id", "operation_type", "before_text", "after_text", "created_at", "commit_status"],
+  "properties": {
+    "operation_id": { "type": "string" },
+    "host_session_id": { "type": "string" },
+    "operation_type": { "type": "string" },
+    "source": { "type": "string" },
+    "before_text": { "type": "string" },
+    "after_text": { "type": "string" },
+    "protected_spans": { "type": "array", "items": { "type": "string" } },
+    "protected_warnings": { "type": "array", "items": { "type": "string" } },
+    "created_at": { "type": "string", "format": "date-time" },
+    "commit_status": { "type": "string", "enum": ["preview", "committed", "undone", "redone"] }
+  }
+}

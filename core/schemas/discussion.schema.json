@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Discussion",
+  "type": "object",
+  "required": ["discussion_id", "title", "created_at", "updated_at", "is_fresh_draft", "window_state", "privacy_mode", "messages"],
+  "properties": {
+    "discussion_id": { "type": "string" },
+    "title": { "type": "string" },
+    "created_at": { "type": "string", "format": "date-time" },
+    "updated_at": { "type": "string", "format": "date-time" },
+    "last_opened_at": { "type": "string", "format": "date-time" },
+    "is_fresh_draft": { "type": "boolean" },
+    "is_pinned": { "type": "boolean" },
+    "is_archived": { "type": "boolean" },
+    "context_policy": { "type": "string", "enum": ["isolated", "shared_glossary"] },
+    "draft_input": { "type": "string" },
+    "active_result_id": { "type": ["string", "null"] },
+    "scroll_position": { "type": "number", "minimum": 0 },
+    "window_state": { "type": "string", "enum": ["closed", "peek", "expanded", "focus", "minimized"] },
+    "privacy_mode": { "type": "string", "enum": ["offline_local", "private", "cloud_assisted", "sensitive_restricted"] },
+    "messages": { "type": "array", "items": { "type": "object" } }
+  }
+}

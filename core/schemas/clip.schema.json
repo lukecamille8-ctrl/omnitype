@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Clip",
+  "type": "object",
+  "required": ["clip_id", "title", "content", "mime_type", "created_at", "is_pinned", "is_sensitive"],
+  "properties": {
+    "clip_id": { "type": "string" },
+    "title": { "type": "string" },
+    "title_method": { "type": "string", "enum": ["auto_heuristic", "user_edited"] },
+    "content": { "type": "string" },
+    "mime_type": { "type": "string" },
+    "clip_type": { "type": "string" },
+    "created_at": { "type": "string", "format": "date-time" },
+    "last_used_at": { "type": "string", "format": "date-time" },
+    "expires_at": { "type": ["string", "null"] },
+    "retention_policy": { "type": "string", "enum": ["1h", "24h", "7d", "30d", "90d", "1y", "never"] },
+    "is_pinned": { "type": "boolean" },
+    "is_favorite": { "type": "boolean" },
+    "is_sensitive": { "type": "boolean" },
+    "is_trashed": { "type": "boolean" },
+    "collection": { "type": "string" },
+    "tags": { "type": "array", "items": { "type": "string" } },
+    "source_capture_method": { "type": "string", "enum": ["manual", "share", "active_ime", "omni_internal"] },
+    "versions": { "type": "array", "items": { "type": "object" } }
+  }
+}

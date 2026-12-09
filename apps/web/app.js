@@ -69,6 +69,10 @@ let voicePaused = false;
 let voiceCommandMode = false;
 let syncRecoveryKey = '';
 
+function uiIcon(name, extraClass = '') {
+  return `<svg class="ui-icon ${extraClass}" aria-hidden="true" focusable="false"><use href="#i-${name}"></use></svg>`;
+}
+
 vault.saveClip({
   content: 'OmniType keeps ordinary typing 100% offline and protects passwords automatically.',
   title: 'OmniType Privacy Guarantee',
@@ -155,16 +159,16 @@ function renderWelcome() {
     <div class="card">
       <strong>Omni AI Workspace</strong> — Centered in Toolbar 2 (slot 4 of 7). Both Toolbar 1 &amp; Toolbar 2 collapse independently.
       <div class="row-actions">
-        <button class="btn-small" id="qSelect">✨ Select</button>
-        <button class="btn-small" id="qSnip">⚡ Snippets</button>
-        <button class="btn-small" id="qDict">📖 Dictionary</button>
-        <button class="btn-small" id="qDraw">✏️ Draw/Sign</button>
-        <button class="btn-small" id="qMusic">🎵 Chords</button>
-        <button class="btn-small" id="qNotes">📝 Notes/Cards</button>
-        <button class="btn-small" id="qWork">💼 Work/Travel</button>
-        <button class="btn-small" id="qSkills">🧩 Skills</button>
-        <button class="btn-small" id="qStyle">✍️ Style</button>
-        <button class="btn-small" id="qFeedback">💬 Feedback</button>
+        <button class="btn-small icon-label" id="qSelect">${uiIcon('sparkles')} Select</button>
+        <button class="btn-small icon-label" id="qSnip">${uiIcon('zap')} Snippets</button>
+        <button class="btn-small icon-label" id="qDict">${uiIcon('book-open')} Dictionary</button>
+        <button class="btn-small icon-label" id="qDraw">${uiIcon('pen')} Draw/Sign</button>
+        <button class="btn-small icon-label" id="qMusic">${uiIcon('music')} Chords</button>
+        <button class="btn-small icon-label" id="qNotes">${uiIcon('note')} Notes/Cards</button>
+        <button class="btn-small icon-label" id="qWork">${uiIcon('briefcase')} Work/Travel</button>
+        <button class="btn-small icon-label" id="qSkills">${uiIcon('puzzle')} Skills</button>
+        <button class="btn-small icon-label" id="qStyle">${uiIcon('pen')} Style</button>
+        <button class="btn-small icon-label" id="qFeedback">${uiIcon('message')} Feedback</button>
       </div>
     </div>
   `;
@@ -418,7 +422,7 @@ function openVaultTool() {
       <div class="card" style="margin-top:6px">
         <div style="display:flex;justify-content:space-between">
           <strong>${escapeHtml(c.title)}</strong>
-          <span style="font-size:11px;color:var(--muted)">${c.is_pinned ? '📌 Pinned' : c.retention_policy} • v${c.versions.length + 1}</span>
+          <span class="clip-meta">${c.is_pinned ? `${uiIcon('pin')} Pinned` : c.retention_policy} • v${c.versions.length + 1}</span>
         </div>
         <div style="font-size:13px;margin-top:4px">${escapeHtml(c.content)}</div>
         <div class="row-actions">
@@ -505,9 +509,9 @@ function openVoiceTool() {
         <span id="voiceStatusText" style="font-size:12px;color:var(--muted)">Idle • Zero audio retained after transcript</span>
       </div>
       <div class="row-actions">
-        <button id="vStartBtn" class="btn-primary btn-small">🎙️ Start</button>
-        <button id="vPauseBtn" class="btn-small">⏸ Pause/Resume</button>
-        <button id="vStopBtn" class="btn-small">⏹ Stop &amp; Insert</button>
+        <button id="vStartBtn" class="btn-primary btn-small icon-label">${uiIcon('mic')} Start</button>
+        <button id="vPauseBtn" class="btn-small icon-label">${uiIcon('pause')} Pause</button>
+        <button id="vStopBtn" class="btn-small icon-label">${uiIcon('stop')} Stop &amp; Insert</button>
         <button id="vModeBtn" class="btn-small">Mode: ${voiceCommandMode ? 'Commands' : 'Dictation'}</button>
       </div>
     </div>
@@ -524,7 +528,10 @@ function openVoiceTool() {
       waveEl.innerHTML = `${bars} <span style="font-size:12px;margin-left:8px">Recording ${voiceSeconds}s (${voiceCommandMode ? 'Command' : 'Dictation'})</span>`;
     }, 300);
   });
-  document.getElementById('vPauseBtn')?.addEventListener('click', () => { voicePaused = !voicePaused; });
+  document.getElementById('vPauseBtn')?.addEventListener('click', (event) => {
+    voicePaused = !voicePaused;
+    event.currentTarget.innerHTML = `${uiIcon(voicePaused ? 'play' : 'pause')} ${voicePaused ? 'Resume' : 'Pause'}`;
+  });
   document.getElementById('vStopBtn')?.addEventListener('click', () => {
     clearInterval(voiceTimer);
     insertAtCursor(voiceCommandMode ? '\n\n' : 'Dictated cleanly with OmniType Voice. ');
@@ -542,7 +549,7 @@ function openDictionaryTool() {
     <div class="card">
       <div style="display:flex;justify-content:space-between">
         <div><strong>${escapeHtml(d.word)}</strong> <span style="color:var(--muted)">${escapeHtml(d.pos)} ${escapeHtml(d.ipa || '')} (${escapeHtml(d.syllables)})</span></div>
-        <button id="pronounceBtn" class="btn-small">🔊 Listen</button>
+          <button id="pronounceBtn" class="btn-small icon-label">${uiIcon('volume')} Listen</button>
       </div>
       <p style="margin:6px 0">${escapeHtml(d.def)}</p>
       ${d.etymology ? `<div style="font-size:12px;color:var(--muted)">Etymology: ${escapeHtml(d.etymology)}</div>` : ''}
@@ -747,7 +754,7 @@ function openModelRegistryTool() {
       ${modelRegistry.models.map((m) => `
         <div class="card" style="margin-top:6px;display:flex;justify-content:space-between;align-items:center">
           <div><strong>${escapeHtml(m.model_id)}</strong> v${m.version} (${m.license}) • ${(m.size_bytes / 1e6).toFixed(1)}MB</div>
-          <button class="btn-small m-toggle" data-id="${m.model_id}">${m.status === 'installed' ? 'Installed ✓' : 'Download'}</button>
+          <button class="btn-small m-toggle icon-label" data-id="${m.model_id}">${m.status === 'installed' ? `${uiIcon('check')} Installed` : 'Download'}</button>
         </div>
       `).join('')}
     </div>
@@ -787,7 +794,7 @@ function openDiscussionLibrary() {
       <strong>Discussion Book Library (${book.discussions.length})</strong>
       ${book.discussions.map((d, i) => `
         <div class="card" style="margin-top:6px;display:flex;justify-content:space-between;align-items:center">
-          <span>${d.is_pinned ? '📌 ' : ''}<strong>${escapeHtml(d.title)}</strong> (${d.messages.length} msgs)</span>
+          <span>${d.is_pinned ? `${uiIcon('pin')}` : ''}<strong>${escapeHtml(d.title)}</strong> (${d.messages.length} msgs)</span>
           <div class="row-actions" style="margin:0">
             <button class="btn-small d-open" data-idx="${i}">Open</button>
             <button class="btn-small d-pin" data-id="${d.discussion_id}">${d.is_pinned ? 'Unpin' : 'Pin'}</button>
@@ -853,7 +860,7 @@ function openOnboardingTour() {
       <ol style="margin:6px 0;padding-left:18px;font-size:13px">
         <li><strong>Typing First:</strong> Ordinary typing works 100% offline with Correction Lock.</li>
         <li><strong>Dual Collapsible Toolbars:</strong> Toolbar 1 (Undo/Edit) and Toolbar 2 (7 tools, Omni AI in center).</li>
-        <li><strong>Discussion Book:</strong> Swipe/click ◀ ▶ horizontally; drag top handle vertically.</li>
+        <li><strong>Discussion Book:</strong> Swipe or use ${uiIcon('chevron-left')} and ${uiIcon('chevron-right')} to navigate horizontally; drag the top handle vertically.</li>
       </ol>
       <button id="wowDemoBtn" class="btn-primary btn-small">Try 1-Click Proofread + Diff Demo</button>
     </div>
@@ -1141,7 +1148,7 @@ function renderKeyboard() {
         ? ['123', '@', 'space', '.com', '⏎']
         : policy.recommendedLayout === 'url'
         ? ['123', '/', 'space', '.', '⏎']
-        : ['123', '🌐', 'space', '.', '⏎'],
+        : ['123', 'globe', 'space', '.', '⏎'],
     ];
   }
 
@@ -1149,8 +1156,10 @@ function renderKeyboard() {
     <div class="key-row">
       ${row.map((k) => {
         const label = k === '⇧' && shiftState === 2 ? '⇪' : shiftState > 0 && k.length === 1 ? k.toUpperCase() : k;
-        const cls = k === 'space' ? 'key space' : ['⇧', '⌫', '123', '🌐', '⏎'].includes(k) ? 'key fn' : 'key';
-        return `<button class="${cls}" data-key="${escapeHtml(k)}">${escapeHtml(label)}</button>`;
+        const cls = k === 'space' ? 'key space' : ['⇧', '⌫', '123', 'globe', '⏎'].includes(k) ? 'key fn' : 'key';
+        const content = k === 'globe' ? uiIcon('globe') : escapeHtml(label);
+        const aria = k === 'globe' ? 'Switch keyboard' : label;
+        return `<button class="${cls}" data-key="${escapeHtml(k)}" aria-label="${escapeHtml(aria)}">${content}</button>`;
       }).join('')}
     </div>
   `).join('');
@@ -1225,7 +1234,7 @@ function handleKeyPress(k) {
     renderSuggestions();
     return;
   }
-  if (k === '123' || k === '🌐') return;
+  if (k === '123' || k === 'globe') return;
   const ch = shiftState > 0 && k.length === 1 ? k.toUpperCase() : k;
   if (shiftState === 1) { shiftState = 0; renderKeyboard(); }
   currentWordBuffer += ch;

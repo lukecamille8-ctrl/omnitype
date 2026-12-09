@@ -36,8 +36,11 @@
                 android:id="@+id/rwCloseBtn"
                 android:layout_width="wrap_content"
                 android:layout_height="32dp"
-                android:text="✕"
-                android:textSize="11sp" />
+                android:contentDescription="Close result window"
+                android:drawableStart="@drawable/ic_close"
+                android:drawableTint="#9AA7BD"
+                android:minWidth="40dp"
+                android:text="" />
         </LinearLayout>
 
         <TextView
@@ -98,8 +101,8 @@
 
             <Button android:id="@+id/tbUndoBtn" android:layout_width="wrap_content" android:layout_height="34dp" android:text="Undo" android:textSize="11sp" />
             <Button android:id="@+id/tbRedoBtn" android:layout_width="wrap_content" android:layout_height="34dp" android:text="Redo" android:textSize="11sp" />
-            <Button android:id="@+id/tbCursorLeftBtn" android:layout_width="wrap_content" android:layout_height="34dp" android:text="◀" android:textSize="11sp" />
-            <Button android:id="@+id/tbCursorRightBtn" android:layout_width="wrap_content" android:layout_height="34dp" android:text="▶" android:textSize="11sp" />
+            <Button android:id="@+id/tbCursorLeftBtn" android:layout_width="wrap_content" android:layout_height="34dp" android:contentDescription="Move cursor left" android:drawableStart="@drawable/ic_chevron_left" android:drawableTint="#9AA7BD" android:minWidth="40dp" android:text="" />
+            <Button android:id="@+id/tbCursorRightBtn" android:layout_width="wrap_content" android:layout_height="34dp" android:contentDescription="Move cursor right" android:drawableStart="@drawable/ic_chevron_right" android:drawableTint="#9AA7BD" android:minWidth="40dp" android:text="" />
             <Button android:id="@+id/tbDelWordBtn" android:layout_width="wrap_content" android:layout_height="34dp" android:text="⌫Word" android:textSize="11sp" />
             <Button android:id="@+id/tbSelectAllBtn" android:layout_width="wrap_content" android:layout_height="34dp" android:text="SelAll" android:textSize="11sp" />
         </LinearLayout>

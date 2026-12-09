@@ -1,0 +1,100 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { createSyncServer } from '../../../apps/sync-server/server.mjs';
+import { decryptSyncSnapshot, downloadEncryptedSnapshot, encryptSyncSnapshot, generateRecoveryKey, uploadEncryptedSnapshot, deleteEncryptedSnapshot } from '../src/e2ee_sync.mjs';
+import { executeWasmSkill } from '../src/wasm_skills_node.mjs';
+
+const u32 = (value) => {
+  const bytes = [];
+  let n = value >>> 0;
+  do {
+    let byte = n & 0x7f;
+    n >>>= 7;
+    if (n) byte |= 0x80;
+    bytes.push(byte);
+  } while (n);
+  return bytes;
+};
+const vector = (values) => [...u32(values.length), ...values.flat()];
+const section = (id, bytes) => [id, ...u32(bytes.length), ...bytes];
+const wasmName = (value) => { const bytes = [...new TextEncoder().encode(value)]; return [...u32(bytes.length), ...bytes]; };
+
+function tinyWasmSkill() {
+  const i32 = 0x7f;
+  const type = [
+    [0x60, 1, i32, 1, i32],
+    [0x60, 2, i32, i32, 1, i32],
+    [0x60, 0, 1, i32],
+    [0x60, 0, 1, i32],
+  ];
+  const types = section(1, vector(type));
+  const functions = section(3, [4, 0, 1, 2, 3]);
+  const memory = section(5, [1, 1, 1, 1]); // one memory, min 1 page, max 1 page
+  const exports = section(7, vector([
+    [...wasmName('memory'), 2, 0],
+    [...wasmName('alloc'), 0, 0],
+    [...wasmName('run'), 0, 1],
+    [...wasmName('output_ptr'), 0, 2],
+    [...wasmName('output_len'), 0, 3],
+  ]));
+  const bodies = [
+    [0, 0x41, 0, 0x0b],          // alloc -> 0 (does not overlap the output data)
+    [0, 0x41, 0, 0x0b],          // run -> success
+    [0, 0x41, 0x80, 0x02, 0x0b], // output_ptr -> 256
+    [0, 0x41, 2, 0x0b],          // output_len -> 2
+  ];
+  const code = section(10, vector(bodies.map((body) => [...u32(body.length), ...body])));
+  const data = section(11, [1, 0, 0x41, 0x80, 0x02, 0x0b, 2, 0x6f, 0x6b]); // "ok" at 256
+  return new Uint8Array([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0, ...types, ...functions, ...memory, ...exports, ...code, ...data]);
+}
+
+test('E2EE sync encrypts client-side, scopes ciphertext to account, and blocks lost-update races', async (t) => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'omnitype-e2ee-'));
+  const token = 't'.repeat(48);
+  const server = createSyncServer({ dataDir: directory, accounts: { [token]: 'luke' }, allowedOrigin: 'http://localhost:4174' });
+  server.listen(0, '127.0.0.1');
+  await new Promise((resolve) => server.once('listening', resolve));
+  t.after(async () => {
+    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    await rm(directory, { recursive: true, force: true });
+  });
+  const endpoint = `http://127.0.0.1:${server.address().port}`;
+  const recoveryKey = generateRecoveryKey();
+  const snapshot = { draft: 'private user text', clips: [{ content: 'personal clip' }] };
+  const envelope = await encryptSyncSnapshot(snapshot, recoveryKey, 'luke');
+
+  assert.equal(JSON.stringify(envelope).includes('private user text'), false);
+  assert.deepEqual(await decryptSyncSnapshot(envelope, recoveryKey, 'luke'), snapshot);
+  await assert.rejects(decryptSyncSnapshot(envelope, recoveryKey, 'another-account'), /Unable to decrypt/);
+
+  const uploaded = await uploadEncryptedSnapshot({ endpoint, token, envelope });
+  assert.equal(uploaded.status, 'uploaded');
+  const remote = await downloadEncryptedSnapshot({ endpoint, token });
+  assert.equal(remote.status, 'downloaded');
+  assert.deepEqual(await decryptSyncSnapshot(remote.envelope, recoveryKey, 'luke'), snapshot);
+  assert.equal((await uploadEncryptedSnapshot({ endpoint, token, envelope })).status, 'conflict');
+
+  const files = await readdir(directory);
+  const stored = await readFile(path.join(directory, files[0]), 'utf8');
+  assert.equal(stored.includes('private user text'), false);
+  assert.equal(stored.includes('personal clip'), false);
+  const denied = await fetch(`${endpoint}/v1/snapshot`, { headers: { Authorization: 'Bearer wrong-token' } });
+  assert.equal(denied.status, 401);
+
+  assert.equal((await deleteEncryptedSnapshot({ endpoint, token, etag: remote.etag })).status, 'deleted');
+  assert.equal((await downloadEncryptedSnapshot({ endpoint, token })).status, 'empty');
+});
+
+test('WebAssembly Skills require a user-approved digest and run without imports', async () => {
+  const moduleBytes = tinyWasmSkill();
+  const approvedSha256 = createHash('sha256').update(moduleBytes).digest('hex');
+  const result = await executeWasmSkill({ moduleBytes, input: 'local input', approvedSha256 });
+  assert.equal(result.status, 'completed');
+  assert.equal(result.output, 'ok');
+  assert.equal(result.sha256, approvedSha256);
+  await assert.rejects(executeWasmSkill({ moduleBytes, input: 'local input', approvedSha256: '0'.repeat(64) }), /not been approved/);
+});

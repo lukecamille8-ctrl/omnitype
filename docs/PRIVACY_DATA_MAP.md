@@ -16,3 +16,4 @@
 | **Personal** | Saved clips, notes, discussions, personal dictionary | Local SQLite/Vault (optional E2EE sync) | **NEVER** (no raw text) | Only when user invokes cloud tool/sync |
 | **Operational Metrics** | Crash stack (scrubbed), latency ms, feature count | Local / opt-in aggregate | Yes (scrubbed, opt-out available) | Aggregate only |
 | **Voice session** | Live microphone frames and partial/final transcript during an explicit dictation session | In memory only; transcript is committed only after user presses Insert | **NEVER** | Native Android uses the on-device recognizer only; no network-recognizer fallback |
+| **Encrypted sync snapshot** | User-selected serialized app data, encrypted client-side with a 256-bit recovery key | Ciphertext only on the relay; recovery key remains with the user | **NEVER** | Relay receives ciphertext over HTTPS and cannot decrypt it; user initiates upload/download/delete |

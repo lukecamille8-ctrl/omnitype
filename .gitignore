@@ -9,6 +9,8 @@ Thumbs.db
 node_modules/
 dist/
 coverage/
+sync-data/
+apps/sync-server/sync-data/
 
 # Android / Gradle
 .gradle/

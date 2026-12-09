@@ -70,4 +70,6 @@ Status legend: `tested` | `implemented` | `not_started` | `blocked` | `deferred`
 | Drawing/Signature Canvas (PNG export) & Music Chord Lookup + Web Audio preview | `tested` (chord) / `implemented` (canvas) | `apps/web/app.js`, `core/ts/src/governance.mjs` |
 | Declarative Skills Builder & Validator | `tested` | `core/ts/src/skills.mjs`, `skills/built-in/` |
 | Privacy Dashboard, Telemetry Scrubber & Zero-Content Feedback Lifecycle | `tested` | `core/ts/src/privacy.mjs`, `core/ts/src/governance.mjs` |
-| Sandboxed WASM/WASI third-party Skills marketplace & E2EE Sync Server | `deferred` | Phase 4–5 |
+| User-approved no-import WebAssembly Skill runner with worker timeout, bounded memory, and bounded I/O | `implemented` | `core/ts/src/wasm_skills_node.mjs`; Node runtime only; WASI/host imports are denied |
+| Encrypted snapshot client and ciphertext-only self-hosted sync relay | `implemented` | `core/ts/src/e2ee_sync.mjs`, `apps/sync-server/server.mjs`; opt-in API, per-account bearer tokens, ETag conflict guard |
+| Hosted marketplace, publisher signatures/revocation, cross-device merge UI, automatic sync scheduling and iOS app/keyboard | `deferred` / `blocked` | Marketplace/deployment/merge UI remain; iOS native build requires macOS + Xcode |

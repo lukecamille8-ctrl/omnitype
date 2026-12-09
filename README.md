@@ -5,12 +5,17 @@
 
 OmniType is a universal input and productivity environment delivered primarily through a keyboard. It combines a fast, offline-first native keyboard with a two-layer above-keybar (**Typing Suggestions** + **Omni Dock**) and a unified, adaptive **Omni Result Window** directly above the keys.
 
+## Interface preview
+
+![OmniType browser simulator with the host text field, Result Window, tool dock, and keyboard](docs/omnitype-preview.png)
+
 ## Repository Structure
 
 ```text
 /apps
   /android-ime       Kotlin InputMethodService + Companion App (Android SDK 35)
   /web               Interactive OmniType Keyboard + Result Window Web Simulator
+  /sync-server       Optional ciphertext-only snapshot relay
 /core
   /schemas           JSON Schemas for Discussion, ActionRequest, Transaction, Clip, SkillManifest
   /ts                Shared deterministic Omni Runtime (Context, Object, Intent, Action, Math/Units,
@@ -47,6 +52,10 @@ Then open `http://localhost:4173` in your browser to test the full OmniType keyb
 ### 3. Android IME & Companion App
 
 Located in `apps/android-ime`. Requires JDK 21+ and Android SDK (`ANDROID_HOME` / `local.properties`). The **Mic** tool opens a dedicated voice screen. It asks for microphone permission only after the user taps Mic, requires Android 12+ with an on-device speech recognizer and language pack, shows a live transcript and waveform, and waits for a confirmation before insertion or executing an explicitly selected allowlisted keyboard command. Audio and transcripts are not saved, and the native path does not fall back to a network recognizer.
+
+### 4. Optional encrypted sync relay
+
+See [`apps/sync-server/README.md`](apps/sync-server/README.md) to run the self-hosted ciphertext-only snapshot relay. The Web simulator exposes explicit encrypt/upload, download/restore, and delete actions in **Privacy**. It does not persist the sync token or recovery key. Snapshots are single-version and require the same recovery key on each device; merge and key recovery are not implemented.
 
 ## Core Non-Negotiable Principles
 

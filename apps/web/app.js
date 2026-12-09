@@ -16,6 +16,7 @@ import { calculateLoan, splitBill, calculateMargin, dateDifferenceDays } from '/
 import { CAPABILITIES_CATALOG, searchAllCapabilities, getCapabilityCategories } from '/core/ts/src/capabilities_catalog.mjs';
 import { convertCase, countTextStats, deduplicateLines, cleanWhitespace, maskSensitivePII } from '/core/ts/src/extra_tools.mjs';
 import { executeSkill } from '/core/ts/src/skills.mjs';
+import { generateRecoveryKey, encryptSyncSnapshot, decryptSyncSnapshot, uploadEncryptedSnapshot, downloadEncryptedSnapshot, deleteEncryptedSnapshot } from '/core/ts/src/e2ee_sync.mjs';
 import { ModelRegistry, FeedbackManager, formatMeetingMinutes, buildPackingList, lookupChord } from '/core/ts/src/governance.mjs';
 
 const hostInput = document.getElementById('hostInput');
@@ -66,6 +67,7 @@ let voiceTimer = null;
 let voiceSeconds = 0;
 let voicePaused = false;
 let voiceCommandMode = false;
+let syncRecoveryKey = '';
 
 vault.saveClip({
   content: 'OmniType keeps ordinary typing 100% offline and protects passwords automatically.',
@@ -928,6 +930,23 @@ function openPrivacyDashboard() {
         <button id="clearVaultBtn" class="btn-small">Clear Clipboard Vault</button>
       </div>
     </div>
+    <div class="card">
+      <strong>Encrypted device sync</strong>
+      <p style="font-size:13px;color:var(--muted)">Your snapshot is encrypted in this browser with a recovery key before upload. The relay receives ciphertext only. Keep the recovery key somewhere safe; losing it means the remote snapshot cannot be decrypted.</p>
+      <label class="field-label">Relay URL <input id="syncEndpointInput" type="url" value="http://localhost:4180" autocomplete="off" /></label>
+      <label class="field-label">Account ID <input id="syncAccountInput" type="text" placeholder="Must match your relay account" autocomplete="off" /></label>
+      <label class="field-label">Access token <input id="syncTokenInput" type="password" autocomplete="new-password" /></label>
+      <label class="field-label">Recovery key (never sent to the relay) <input id="syncKeyInput" type="password" autocomplete="new-password" /></label>
+      <div class="row-actions">
+        <button id="generateSyncKeyBtn" class="btn-small">Generate recovery key</button>
+        <button id="revealSyncKeyBtn" class="btn-small">Show recovery key</button>
+        <button id="copySyncKeyBtn" class="btn-small">Copy recovery key</button>
+        <button id="uploadSyncBtn" class="btn-small">Encrypt &amp; upload snapshot</button>
+        <button id="downloadSyncBtn" class="btn-small">Download &amp; restore</button>
+        <button id="deleteSyncBtn" class="btn-small">Delete remote snapshot</button>
+      </div>
+      <p id="syncStatus" role="status" aria-live="polite" style="font-size:12px;color:var(--muted)">Sync is off until you enter a relay, account ID, token, and recovery key.</p>
+    </div>
   `;
   document.getElementById('togglePrivModeBtn').addEventListener('click', () => {
     privacyState.mode = privacyState.mode === 'private' ? 'offline_local' : 'private';
@@ -938,6 +957,116 @@ function openPrivacyDashboard() {
     downloadExport('json', 'omnitype_settings_backup', [{ title: 'StyleProfile', content: JSON.stringify(styleProfile), collection: 'Settings', tags: [] }]);
   });
   document.getElementById('clearVaultBtn').addEventListener('click', () => { vault.clearAll(); openPrivacyDashboard(); });
+  const keyInput = document.getElementById('syncKeyInput');
+  keyInput.value = syncRecoveryKey;
+  keyInput.addEventListener('input', () => { syncRecoveryKey = keyInput.value.trim(); });
+  document.getElementById('generateSyncKeyBtn').addEventListener('click', () => {
+    syncRecoveryKey = generateRecoveryKey();
+    keyInput.value = syncRecoveryKey;
+    document.getElementById('syncStatus').textContent = 'New recovery key generated. Save it securely before uploading; it is not stored by OmniType.';
+  });
+  document.getElementById('revealSyncKeyBtn').addEventListener('click', (event) => {
+    keyInput.type = keyInput.type === 'password' ? 'text' : 'password';
+    event.currentTarget.textContent = keyInput.type === 'password' ? 'Show recovery key' : 'Hide recovery key';
+  });
+  document.getElementById('copySyncKeyBtn').addEventListener('click', async () => {
+    try {
+      if (!keyInput.value) throw new Error('Generate or enter a recovery key first.');
+      await navigator.clipboard.writeText(keyInput.value);
+      setSyncStatus('Recovery key copied by your request. Store it somewhere separate from this device.');
+    } catch (error) { setSyncStatus(`Could not copy recovery key: ${error.message}`); }
+  });
+  document.getElementById('uploadSyncBtn').addEventListener('click', uploadCurrentSnapshot);
+  document.getElementById('downloadSyncBtn').addEventListener('click', restoreRemoteSnapshot);
+  document.getElementById('deleteSyncBtn').addEventListener('click', deleteRemoteSnapshot);
+}
+
+function readSyncConfig() {
+  const endpoint = document.getElementById('syncEndpointInput').value.trim();
+  const accountId = document.getElementById('syncAccountInput').value.trim();
+  const token = document.getElementById('syncTokenInput').value.trim();
+  syncRecoveryKey = document.getElementById('syncKeyInput').value.trim();
+  if (!endpoint || !accountId || !token || !syncRecoveryKey) throw new Error('Enter the relay URL, account ID, access token, and recovery key first.');
+  return { endpoint, accountId, token };
+}
+
+function createLocalSyncSnapshot() {
+  return {
+    format: 'omnitype.user-snapshot',
+    version: 1,
+    createdAt: new Date().toISOString(),
+    hostDraft: hostInput.value,
+    clips: vault.clips,
+    discussions: book.discussions,
+    activeDiscussionIndex: book.activeIndex,
+    notes: notesStore.notes,
+    flashcards: notesStore.flashcards,
+    styleProfile,
+    customSkills,
+    preferences: {
+      fieldType: fieldTypeSelect.value,
+      autocorrectMode: autocorrectModeSelect.value,
+      haptics: hapticsSelect.value,
+      layoutMode: layoutModeSelect.value,
+      theme: document.body.classList.contains('theme-light') ? 'theme-light' : 'theme-dark',
+    },
+  };
+}
+
+function setSyncStatus(message) {
+  const status = document.getElementById('syncStatus');
+  if (status) status.textContent = message;
+}
+
+async function uploadCurrentSnapshot() {
+  try {
+    const config = readSyncConfig();
+    setSyncStatus('Checking the current encrypted snapshot…');
+    const remote = await downloadEncryptedSnapshot(config);
+    if (remote.status === 'downloaded') await decryptSyncSnapshot(remote.envelope, syncRecoveryKey, config.accountId);
+    const envelope = await encryptSyncSnapshot(createLocalSyncSnapshot(), syncRecoveryKey, config.accountId);
+    const result = await uploadEncryptedSnapshot({ ...config, envelope, etag: remote.etag });
+    setSyncStatus(result.status === 'uploaded' ? 'Encrypted snapshot uploaded. The relay did not receive your recovery key.' : 'Remote snapshot changed during upload. Download the latest copy and retry.');
+  } catch (error) { setSyncStatus(`Sync failed: ${error.message}`); }
+}
+
+async function restoreRemoteSnapshot() {
+  try {
+    const config = readSyncConfig();
+    setSyncStatus('Downloading encrypted snapshot…');
+    const remote = await downloadEncryptedSnapshot(config);
+    if (remote.status === 'empty') { setSyncStatus('There is no snapshot on this account yet.'); return; }
+    const snapshot = await decryptSyncSnapshot(remote.envelope, syncRecoveryKey, config.accountId);
+    if (snapshot?.format !== 'omnitype.user-snapshot' || snapshot.version !== 1 || !Array.isArray(snapshot.clips) || !Array.isArray(snapshot.discussions) || !Array.isArray(snapshot.notes) || !Array.isArray(snapshot.flashcards)) throw new Error('The decrypted snapshot has an unsupported shape.');
+    if (!window.confirm('Replace this browser’s current draft, clips, discussions, notes, and preferences with the decrypted snapshot?')) { setSyncStatus('Restore cancelled. Current browser data was left as-is.'); return; }
+    vault.clips = snapshot.clips;
+    book.discussions = snapshot.discussions.length ? snapshot.discussions : book.discussions;
+    book.activeIndex = Math.min(Math.max(0, snapshot.activeDiscussionIndex || 0), book.discussions.length - 1);
+    notesStore.notes = snapshot.notes;
+    notesStore.flashcards = snapshot.flashcards;
+    styleProfile = snapshot.styleProfile || styleProfile;
+    customSkills = Array.isArray(snapshot.customSkills) ? snapshot.customSkills : customSkills;
+    hostInput.value = typeof snapshot.hostDraft === 'string' ? snapshot.hostDraft : '';
+    const prefs = snapshot.preferences || {};
+    if (prefs.fieldType) fieldTypeSelect.value = prefs.fieldType;
+    if (prefs.autocorrectMode) { autocorrectModeSelect.value = prefs.autocorrectMode; typing.mode = prefs.autocorrectMode; }
+    if (prefs.haptics) hapticsSelect.value = prefs.haptics;
+    if (prefs.layoutMode) layoutModeSelect.value = prefs.layoutMode;
+    if (prefs.theme === 'theme-light' || prefs.theme === 'theme-dark') document.body.className = prefs.theme;
+    updatePolicyUI(); renderKeyboard(); renderWindowChrome(); renderSuggestions();
+    setSyncStatus('Snapshot decrypted and restored after your confirmation.');
+  } catch (error) { setSyncStatus(`Restore failed: ${error.message}`); }
+}
+
+async function deleteRemoteSnapshot() {
+  try {
+    const config = readSyncConfig();
+    if (!window.confirm('Permanently delete this account’s encrypted remote snapshot?')) return;
+    const remote = await downloadEncryptedSnapshot(config);
+    if (remote.status === 'empty') { setSyncStatus('There is no remote snapshot to delete.'); return; }
+    const result = await deleteEncryptedSnapshot({ ...config, etag: remote.etag });
+    setSyncStatus(result.status === 'deleted' ? 'Remote snapshot deleted.' : 'Snapshot changed before deletion; refresh and retry.');
+  } catch (error) { setSyncStatus(`Delete failed: ${error.message}`); }
 }
 
 function renderSuggestions() {

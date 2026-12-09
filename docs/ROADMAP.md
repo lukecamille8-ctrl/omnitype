@@ -12,5 +12,5 @@
   - Interactive Web Simulator (`apps/web`) + Android IME (`apps/android-ime`)
 - **Phase 2 — Multilingual & Voice:** Translation Composer & Preview (buffer separation, staleness guard), glossary protection, Android on-device dictation and confirmed allowlisted voice commands. Remaining: language-specific recognition coverage and iOS companion fallback.
 - **Phase 3 — Productivity Suite:** Notes, templates/snippets with dynamic variables, task extraction, research/search cards.
-- **Phase 4 — Personal Knowledge & Automation:** Personal Skills builder, declarative Skill runtime, E2EE sync protocol.
-- **Phase 5 — Platform Ecosystem:** Sandboxed WASM/WASI third-party Skills, marketplace, enterprise admin/SSO.
+- **Phase 4 — Personal Knowledge & Automation:** Personal Skills builder and declarative Skill runtime are present. Client-side AES-GCM encrypted snapshot sync and an opaque self-hosted relay are implemented; remaining work is a production identity/key recovery flow, merge UI, sync scheduling, and deployment operations.
+- **Phase 5 — Platform Ecosystem:** A no-import, worker-isolated WebAssembly executor is present for locally approved modules. Remaining work is publisher signing/revocation, marketplace UX/review, broader capability grants, enterprise admin/SSO, and iOS native delivery.

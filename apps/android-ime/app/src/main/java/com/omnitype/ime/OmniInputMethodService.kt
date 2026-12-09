@@ -1,11 +1,16 @@
 package com.omnitype.ime
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.inputmethodservice.InputMethodService
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.view.HapticFeedbackConstants
+import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
@@ -20,13 +25,35 @@ class OmniInputMethodService : InputMethodService() {
     private var shiftOn = false
     private var tb1Collapsed = false
     private var tb2Collapsed = false
-    private var currentPolicy = FieldPolicy(false, false, "alpha", true, true, "Septante v1 • alpha")
+    private var voiceReceiverRegistered = false
+    private var currentPolicy = FieldPolicy(false, false, "alpha", true, true, "OmniType • alpha")
     private val undoStack = ArrayDeque<String>()
     private val redoStack = ArrayDeque<String>()
+    private val voiceReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (currentPolicy.isPasswordRestricted) return
+            val transcript = intent?.getStringExtra(VoiceCaptureActivity.EXTRA_TRANSCRIPT).orEmpty()
+            if (intent?.getStringExtra(VoiceCaptureActivity.EXTRA_MODE) == VoiceCaptureActivity.MODE_COMMANDS) {
+                runVoiceCommand(transcript)
+            } else if (transcript.isNotBlank()) {
+                currentInputConnection?.commitText(transcript, 1)
+                undoStack.addLast(transcript)
+                redoStack.clear()
+            }
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
         db = SeptanteDatabaseHelper(this)
+        val filter = IntentFilter("$packageName.action.INSERT_VOICE_TRANSCRIPT")
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(voiceReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(voiceReceiver, filter)
+        }
+        voiceReceiverRegistered = true
     }
 
     override fun onCreateInputView(): View {
@@ -83,9 +110,9 @@ class OmniInputMethodService : InputMethodService() {
             currentInputConnection?.performContextMenuAction(android.R.id.selectAll)
         }
 
-        // Toolbar 2: 7 Tools with Septante AI in 4th center slot
+        // Toolbar 2: 7 Tools with Omni AI in 4th center slot
         view.findViewById<Button>(R.id.t2TranslateBtn).setOnClickListener {
-            rwBody.text = if (currentPolicy.isPasswordRestricted) "Disabled in password field." else "Septante Translate ready (separate source/target buffers)."
+            rwBody.text = if (currentPolicy.isPasswordRestricted) "Disabled in password field." else "OmniType Translate ready (separate source/target buffers)."
             rw.visibility = View.VISIBLE
         }
         view.findViewById<Button>(R.id.t2VaultBtn).setOnClickListener {
@@ -97,7 +124,7 @@ class OmniInputMethodService : InputMethodService() {
                     db?.saveClip(selected.take(40), selected)
                 }
                 val recent = db?.searchClips("").orEmpty()
-                rwBody.text = "Septante Vault (${recent.size} saved clips): " +
+                rwBody.text = "OmniType Vault (${recent.size} saved clips): " +
                     (recent.take(3).joinToString(" | ") { it.title }.ifEmpty { "Highlight text & tap Vault to save." })
             }
             rw.visibility = View.VISIBLE
@@ -107,13 +134,13 @@ class OmniInputMethodService : InputMethodService() {
                 rwBody.text = "Selection actions disabled in password field."
             } else {
                 val selected = currentInputConnection?.getSelectedText(0)?.toString().orEmpty()
-                rwBody.text = if (selected.isNotEmpty()) "Selected (${selected.length} chars): $selected" else "Highlight text in host app to transform with Septante AI."
+                rwBody.text = if (selected.isNotEmpty()) "Selected (${selected.length} chars): $selected" else "Highlight text in host app to transform with Omni AI."
             }
             rw.visibility = View.VISIBLE
         }
         view.findViewById<Button>(R.id.t2SeptanteAiBtn).setOnClickListener {
             triggerHaptic(isAiAction = true)
-            rwBody.text = "Septante AI Workspace — Type. Think. Do. (Local-first, reversible, zero keystroke logs)."
+            rwBody.text = "Omni AI Workspace — Type. Think. Do. (Local-first, reversible, zero keystroke logs)."
             rw.visibility = View.VISIBLE
         }
         view.findViewById<Button>(R.id.t2CalcBtn).setOnClickListener {
@@ -126,8 +153,12 @@ class OmniInputMethodService : InputMethodService() {
             rw.visibility = View.VISIBLE
         }
         view.findViewById<Button>(R.id.t2VoiceBtn).setOnClickListener {
-            rwBody.text = "Septante Voice — explicit mic activation & Android on-device SpeechRecognizer availability check."
-            rw.visibility = View.VISIBLE
+            if (currentPolicy.isPasswordRestricted) {
+                rwBody.text = "Voice input is disabled in password fields."
+                rw.visibility = View.VISIBLE
+            } else {
+                startActivity(Intent(this, VoiceCaptureActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
         }
         view.findViewById<Button>(R.id.t2MoreBtn).setOnClickListener {
             val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
@@ -142,7 +173,7 @@ class OmniInputMethodService : InputMethodService() {
         super.onStartInputView(info, restarting)
         currentPolicy = FieldPolicyResolver.resolve(info?.inputType ?: 0)
         rootView?.findViewById<TextView>(R.id.policyStatus)?.text =
-            if (currentPolicy.isPasswordRestricted) "Password Mode" else "Septante v1"
+            if (currentPolicy.isPasswordRestricted) "Password Mode" else "OmniType"
         if (currentPolicy.isPasswordRestricted) {
             rootView?.findViewById<LinearLayout>(R.id.resultWindow)?.visibility = View.GONE
         }
@@ -221,7 +252,38 @@ class OmniInputMethodService : InputMethodService() {
         }
     }
 
+    private fun runVoiceCommand(spoken: String) {
+        val command = spoken.trim().lowercase().removeSuffix(".")
+        val ic = currentInputConnection ?: return
+        when (command) {
+            "new line", "line break" -> ic.commitText("\n", 1)
+            "delete word" -> {
+                val before = ic.getTextBeforeCursor(128, 0)?.toString().orEmpty()
+                val word = Regex("\\S+\\s*$").find(before)?.value
+                if (word != null) ic.deleteSurroundingText(word.length, 0)
+            }
+            "undo" -> {
+                val previous = undoStack.removeLastOrNull()
+                if (previous != null) { ic.deleteSurroundingText(previous.length, 0); redoStack.addLast(previous) }
+            }
+            "redo" -> {
+                val next = redoStack.removeLastOrNull()
+                if (next != null) { ic.commitText(next, 1); undoStack.addLast(next) }
+            }
+            "select all" -> ic.performContextMenuAction(android.R.id.selectAll)
+            "move cursor left", "cursor left" -> sendCursorKey(ic, KeyEvent.KEYCODE_DPAD_LEFT)
+            "move cursor right", "cursor right" -> sendCursorKey(ic, KeyEvent.KEYCODE_DPAD_RIGHT)
+            else -> android.widget.Toast.makeText(this, "No matching voice command. Nothing changed.", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun sendCursorKey(ic: android.view.inputmethod.InputConnection, keyCode: Int) {
+        ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+        ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+    }
+
     override fun onDestroy() {
+        if (voiceReceiverRegistered) unregisterReceiver(voiceReceiver)
         db?.close()
         super.onDestroy()
     }

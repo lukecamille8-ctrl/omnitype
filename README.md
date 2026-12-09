@@ -46,7 +46,7 @@ Then open `http://localhost:4173` in your browser to test the full OmniType keyb
 
 ### 3. Android IME & Companion App
 
-Located in `apps/android-ime`. Requires JDK 21+ and Android SDK (`ANDROID_HOME` / `local.properties`).
+Located in `apps/android-ime`. Requires JDK 21+ and Android SDK (`ANDROID_HOME` / `local.properties`). The **Mic** tool opens a dedicated voice screen. It asks for microphone permission only after the user taps Mic, requires Android 12+ with an on-device speech recognizer and language pack, shows a live transcript and waveform, and waits for a confirmation before insertion or executing an explicitly selected allowlisted keyboard command. Audio and transcripts are not saved, and the native path does not fall back to a network recognizer.
 
 ## Core Non-Negotiable Principles
 

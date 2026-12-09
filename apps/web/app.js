@@ -68,11 +68,11 @@ let voicePaused = false;
 let voiceCommandMode = false;
 
 vault.saveClip({
-  content: 'Septante v1 keeps ordinary typing 100% offline and protects passwords automatically.',
-  title: 'Septante Privacy Guarantee',
+  content: 'OmniType keeps ordinary typing 100% offline and protects passwords automatically.',
+  title: 'OmniType Privacy Guarantee',
   isPinned: true,
   collection: 'Notes',
-  tags: ['privacy', 'septante'],
+  tags: ['privacy', 'omnitype'],
 });
 notesStore.createFlashcard({ front: 'ephemeral', back: 'Lasting for a very short time', language: 'en' });
 notesStore.createFlashcard({ front: 'septante', back: 'Seventy (Belgian/Swiss French)', language: 'fr' });
@@ -132,7 +132,7 @@ function renderWindowChrome() {
   const active = book.getActive();
   resultWindow.className = `result-window state-${active.window_state}`;
   minimizedBar.classList.toggle('hidden', active.window_state !== 'minimized' && active.window_state !== 'closed');
-  rwTitle.textContent = active.title === 'Welcome to OmniType' ? 'Welcome to Septante AI' : active.title;
+  rwTitle.textContent = active.title === 'Welcome to OmniType' ? 'Welcome to OmniType' : active.title;
   discCounter.textContent = `${book.activeIndex + 1} / ${book.discussions.length}`;
 }
 
@@ -151,7 +151,7 @@ function renderWelcome() {
   }
   rwCanvas.innerHTML = `
     <div class="card">
-      <strong>Septante AI Workspace</strong> — Centered in Toolbar 2 (slot 4 of 7). Both Toolbar 1 &amp; Toolbar 2 collapse independently.
+      <strong>Omni AI Workspace</strong> — Centered in Toolbar 2 (slot 4 of 7). Both Toolbar 1 &amp; Toolbar 2 collapse independently.
       <div class="row-actions">
         <button class="btn-small" id="qSelect">✨ Select</button>
         <button class="btn-small" id="qSnip">⚡ Snippets</button>
@@ -226,7 +226,7 @@ function openSelectTool() {
         <button class="btn-small action-run" data-action="EXTRACT_ENTITIES">Extract Facts</button>
       </div>
       <div class="row-actions">
-        <input id="customInstInput" type="text" placeholder="Ask Septante AI (e.g. proofread, shorten, translate to french)..." style="flex:1" />
+        <input id="customInstInput" type="text" placeholder="Ask Omni AI (e.g. proofread, shorten, translate to French)..." style="flex:1" />
         <button id="customInstRun" class="btn-primary btn-small">Apply</button>
       </div>
       <div id="transformPreview" style="margin-top:8px"></div>
@@ -363,7 +363,7 @@ function openTranslateTool() {
   rwCanvas.innerHTML = `
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px">
-        <strong>Septante Translate (${translator.sourceLang.toUpperCase()} ↔ ${translator.targetLang.toUpperCase()})</strong>
+        <strong>OmniType Translate (${translator.sourceLang.toUpperCase()} ↔ ${translator.targetLang.toUpperCase()})</strong>
         <div>
           <select id="trToneSel" style="padding:2px 6px"><option value="neutral">Neutral</option><option value="formal">Formal</option><option value="informal">Informal</option></select>
           <button id="swapLangBtn" class="btn-small">Swap</button>
@@ -471,9 +471,9 @@ function openVaultTool() {
   document.getElementById('fAll').addEventListener('click', () => { smartFilter = null; onlyTrashed = false; renderList(document.getElementById('vaultSearch').value); });
   document.getElementById('fPin').addEventListener('click', () => { smartFilter = 'pinned'; onlyTrashed = false; renderList(document.getElementById('vaultSearch').value); });
   document.getElementById('fTrash').addEventListener('click', () => { smartFilter = null; onlyTrashed = true; renderList(document.getElementById('vaultSearch').value); });
-  document.getElementById('exportAllDocxBtn').addEventListener('click', () => downloadExport('docx', 'Septante_Vault', vault.search(''), { includeToc: true }));
-  document.getElementById('exportAllMdBtn').addEventListener('click', () => downloadExport('markdown', 'Septante_Vault', vault.search('')));
-  document.getElementById('exportAllHtmlBtn').addEventListener('click', () => downloadExport('html', 'Septante_Vault', vault.search('')));
+  document.getElementById('exportAllDocxBtn').addEventListener('click', () => downloadExport('docx', 'OmniType_Vault', vault.search(''), { includeToc: true }));
+  document.getElementById('exportAllMdBtn').addEventListener('click', () => downloadExport('markdown', 'OmniType_Vault', vault.search('')));
+  document.getElementById('exportAllHtmlBtn').addEventListener('click', () => downloadExport('html', 'OmniType_Vault', vault.search('')));
   renderList('');
 }
 
@@ -498,7 +498,7 @@ function openVoiceTool() {
   }
   rwCanvas.innerHTML = `
     <div class="card">
-      <strong>Septante Voice &amp; Audio</strong>
+      <strong>OmniType Voice &amp; Audio</strong>
       <div id="voiceWave" style="height:24px;display:flex;align-items:center;margin:6px 0">
         <span id="voiceStatusText" style="font-size:12px;color:var(--muted)">Idle • Zero audio retained after transcript</span>
       </div>
@@ -525,7 +525,7 @@ function openVoiceTool() {
   document.getElementById('vPauseBtn')?.addEventListener('click', () => { voicePaused = !voicePaused; });
   document.getElementById('vStopBtn')?.addEventListener('click', () => {
     clearInterval(voiceTimer);
-    insertAtCursor(voiceCommandMode ? '\n\n' : 'Dictated cleanly with Septante Voice. ');
+    insertAtCursor(voiceCommandMode ? '\n\n' : 'Dictated cleanly with OmniType Voice. ');
     waveEl.innerHTML = '<span style="font-size:12px;color:var(--jade)">Stopped &amp; audio buffer discarded.</span>';
   });
   document.getElementById('vModeBtn')?.addEventListener('click', () => { voiceCommandMode = !voiceCommandMode; openVoiceTool(); });
@@ -534,7 +534,7 @@ function openVoiceTool() {
 function openDictionaryTool() {
   book.setWindowState('expanded');
   renderWindowChrome();
-  const word = getSelectedOrAllText().text.split(/\s+/)[0] || 'septante';
+  const word = getSelectedOrAllText().text.split(/\s+/)[0] || 'omnitype';
   const d = lookupDictionary(word);
   rwCanvas.innerHTML = `
     <div class="card">
@@ -584,7 +584,7 @@ function openDrawingTool() {
   document.getElementById('exportPngBtn').addEventListener('click', () => {
     const a = document.createElement('a');
     a.href = canvas.toDataURL('image/png');
-    a.download = 'septante_signature.png';
+    a.download = 'omnitype_signature.png';
     a.click();
   });
 }
@@ -632,7 +632,7 @@ function openSnippetsTool() {
   `;
   rwCanvas.querySelectorAll('.snip-pick').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const res = snippets.renderPreview(btn.dataset.sc, { name: 'Camille', email: 'camille@septante.ai', amount: '$500', ref: 'INV-42', deadline: '2026-12-31' });
+      const res = snippets.renderPreview(btn.dataset.sc, { name: 'Camille', email: 'camille@omnitype.app', amount: '$500', ref: 'INV-42', deadline: '2026-12-31' });
       document.getElementById('snipPreview').innerHTML = `
         <pre style="white-space:pre-wrap;background:var(--surface-2);padding:8px;border-radius:6px">${escapeHtml(res.rendered)}</pre>
         <button id="insertSnipBtn" class="btn-primary btn-small">Insert Snippet</button>
@@ -831,7 +831,7 @@ function openOperationHistory() {
   const hist = undoMgr.getHistory();
   rwCanvas.innerHTML = `
     <div class="card">
-      <strong>Septante Operation History (${hist.length})</strong>
+      <strong>OmniType Operation History (${hist.length})</strong>
       ${hist.slice().reverse().map((tx) => `
         <div class="card" style="margin-top:6px;font-size:12px">
           <strong>${escapeHtml(tx.operation_type)}</strong> • ${escapeHtml(tx.created_at)}
@@ -847,10 +847,10 @@ function openOnboardingTour() {
   renderWindowChrome();
   rwCanvas.innerHTML = `
     <div class="card">
-      <strong>Septante v1 Guided Tour</strong>
+      <strong>OmniType Guided Tour</strong>
       <ol style="margin:6px 0;padding-left:18px;font-size:13px">
         <li><strong>Typing First:</strong> Ordinary typing works 100% offline with Correction Lock.</li>
-        <li><strong>Dual Collapsible Toolbars:</strong> Toolbar 1 (Undo/Edit) and Toolbar 2 (7 tools, Septante AI in center).</li>
+        <li><strong>Dual Collapsible Toolbars:</strong> Toolbar 1 (Undo/Edit) and Toolbar 2 (7 tools, Omni AI in center).</li>
         <li><strong>Discussion Book:</strong> Swipe/click ◀ ▶ horizontally; drag top handle vertically.</li>
       </ol>
       <button id="wowDemoBtn" class="btn-primary btn-small">Try 1-Click Proofread + Diff Demo</button>
@@ -866,7 +866,7 @@ function openMoreDrawer() {
   rwCanvas.innerHTML = `
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-        <strong>Septante Capabilities Directory (${CAPABILITIES_CATALOG.length} Tools)</strong>
+      <strong>OmniType Capabilities Directory (${CAPABILITIES_CATALOG.length} Tools)</strong>
         <select id="capCatSelect">
           <option value="">All Categories (${CAPABILITIES_CATALOG.length})</option>
           ${cats.map((c) => `<option value="${escapeHtml(c.category)}">${escapeHtml(c.category)} (${c.count})</option>`).join('')}
@@ -920,7 +920,7 @@ function openPrivacyDashboard() {
   renderWindowChrome();
   rwCanvas.innerHTML = `
     <div class="card">
-      <strong>Septante Privacy &amp; Trust Dashboard</strong>
+    <strong>OmniType Privacy &amp; Trust Dashboard</strong>
       <p style="font-size:13px;color:var(--muted)">Mode: <code>${privacyState.mode}</code> • Telemetry Opt-In: <code>${privacyState.telemetryOptIn}</code> • Raw text logging: <strong>NEVER</strong></p>
       <div class="row-actions">
         <button id="togglePrivModeBtn" class="btn-small">Toggle Private Session</button>
@@ -935,7 +935,7 @@ function openPrivacyDashboard() {
     openPrivacyDashboard();
   });
   document.getElementById('exportBackupBtn').addEventListener('click', () => {
-    downloadExport('json', 'septante_settings_backup', [{ title: 'StyleProfile', content: JSON.stringify(styleProfile), collection: 'Settings', tags: [] }]);
+    downloadExport('json', 'omnitype_settings_backup', [{ title: 'StyleProfile', content: JSON.stringify(styleProfile), collection: 'Settings', tags: [] }]);
   });
   document.getElementById('clearVaultBtn').addEventListener('click', () => { vault.clearAll(); openPrivacyDashboard(); });
 }
@@ -1136,7 +1136,7 @@ toggleTb1Btn.addEventListener('click', () => {
 toggleTb2Btn.addEventListener('click', () => {
   tb2Collapsed = !tb2Collapsed;
   toolbar2.classList.toggle('hidden', tb2Collapsed);
-  toggleTb2Btn.textContent = tb2Collapsed ? '▸ Toolbar 2 (7 Tools • Septante AI)' : '▾ Toolbar 2 (7 Tools • Septante AI)';
+  toggleTb2Btn.textContent = tb2Collapsed ? '▸ Toolbar 2 (7 Tools • Omni AI)' : '▾ Toolbar 2 (7 Tools • Omni AI)';
 });
 
 // Toolbar 1 Controls
@@ -1155,7 +1155,7 @@ document.getElementById('tbSelectAllBtn').addEventListener('click', () => { host
 document.getElementById('tbFindReplaceBtn').addEventListener('click', openFindReplaceTool);
 document.getElementById('tbHistoryBtn').addEventListener('click', openOperationHistory);
 
-// Toolbar 2 Controls (7 Tools with Septante AI in 4th center slot)
+// Toolbar 2 Controls (7 Tools with Omni AI in 4th center slot)
 document.querySelectorAll('#toolbar2 .dock-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
     triggerHaptic('ai', btn);
@@ -1205,7 +1205,7 @@ document.getElementById('followupSendBtn').addEventListener('click', () => {
   if (!q) return;
   followupInput.value = '';
   if (q.startsWith('/')) {
-    const prev = snippets.renderPreview(q, { name: 'Camille', email: 'camille@septante.ai', amount: '$500', ref: 'INV-42', deadline: '2026-12-31' });
+    const prev = snippets.renderPreview(q, { name: 'Camille', email: 'camille@omnitype.app', amount: '$500', ref: 'INV-42', deadline: '2026-12-31' });
     book.addMessage({ role: 'assistant', content: `Snippet Preview (${q}):\n${prev.rendered}` });
     renderWelcome();
     return;
@@ -1221,7 +1221,7 @@ document.getElementById('followupSendBtn').addEventListener('click', () => {
     reply = res.roots ? `Roots: ${res.roots.join(', ')}\n${res.steps.join('\n')}` : res.solution !== undefined ? `x = ${res.solution}\n${res.steps.join('\n')}` : `${res.value}\n${res.steps.join('\n')}`;
   } catch {
     const chained = runCustomInstruction(q, getSelectedOrAllText().text, { sourceLang: translator.sourceLang });
-    reply = chained.stepsApplied.length ? `${chained.note}\n\n${chained.text}` : `Septante AI (local): "${q}" — use Select, Translate, Calc, Vault, or 226+ Tools.`;
+    reply = chained.stepsApplied.length ? `${chained.note}\n\n${chained.text}` : `Omni AI (local): "${q}" — use Select, Translate, Calc, Vault, or 226+ Tools.`;
   }
   book.addMessage({ role: 'assistant', content: reply });
   renderWelcome();

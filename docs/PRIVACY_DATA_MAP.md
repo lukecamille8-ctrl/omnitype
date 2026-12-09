@@ -15,3 +15,4 @@
 | **Sensitive** | Financial, health, personal IDs, flagged clips | Encrypted Vault (local) | **NEVER** | Explicit user confirmation + warning only |
 | **Personal** | Saved clips, notes, discussions, personal dictionary | Local SQLite/Vault (optional E2EE sync) | **NEVER** (no raw text) | Only when user invokes cloud tool/sync |
 | **Operational Metrics** | Crash stack (scrubbed), latency ms, feature count | Local / opt-in aggregate | Yes (scrubbed, opt-out available) | Aggregate only |
+| **Voice session** | Live microphone frames and partial/final transcript during an explicit dictation session | In memory only; transcript is committed only after user presses Insert | **NEVER** | Native Android uses the on-device recognizer only; no network-recognizer fallback |

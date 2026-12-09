@@ -10,7 +10,7 @@
   - Local genuine OOXML `.docx` generator
   - Privacy Dashboard & Telemetry Scrubber
   - Interactive Web Simulator (`apps/web`) + Android IME (`apps/android-ime`)
-- **Phase 2 — Multilingual & Voice:** Translation Composer & Preview (buffer separation, staleness guard), glossary protection, Android `SpeechRecognizer` with on-device check.
+- **Phase 2 — Multilingual & Voice:** Translation Composer & Preview (buffer separation, staleness guard), glossary protection, Android on-device dictation and confirmed allowlisted voice commands. Remaining: language-specific recognition coverage and iOS companion fallback.
 - **Phase 3 — Productivity Suite:** Notes, templates/snippets with dynamic variables, task extraction, research/search cards.
 - **Phase 4 — Personal Knowledge & Automation:** Personal Skills builder, declarative Skill runtime, E2EE sync protocol.
 - **Phase 5 — Platform Ecosystem:** Sandboxed WASM/WASI third-party Skills, marketplace, enterprise admin/SSO.

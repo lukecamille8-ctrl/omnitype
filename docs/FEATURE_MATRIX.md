@@ -47,8 +47,9 @@ Status legend: `tested` | `implemented` | `not_started` | `blocked` | `deferred`
 ## Voice
 | Requirement | Status | Location / Notes |
 |---|---|---|
-| Explicit mic activation, Pause/Resume/Stop, Waveform, Dictation vs Command mode | `implemented` | `apps/web/app.js` (simulated in web) |
-| Android `SpeechRecognizer` live audio integration | `not_started` | Phase 2 |
+| Explicit mic activation, Pause/Resume/Stop/Cancel, waveform, Dictation vs Command mode | `implemented` | Web simulator and native `VoiceCaptureActivity.kt`; native mode is user-selected |
+| Android on-device dictation with explicit mic permission, live partial transcript, review-before-insert | `implemented` | `apps/android-ime/.../VoiceCaptureActivity.kt`; Android 12+, requires an installed on-device language pack |
+| Android voice commands with command/dictation separation | `implemented` | Explicit confirmation runs a small allowlist (new line, delete word, undo/redo, select all, cursor left/right); unknown phrases do nothing |
 | iOS keyboard extension microphone | `blocked` | Apple Open Access prohibits mic; companion app fallback |
 
 ## Clipboard Vault & DOCX/Multi-Format Export

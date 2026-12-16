@@ -69,6 +69,8 @@ let voicePaused = false;
 let voiceCommandMode = false;
 let syncRecoveryKey = '';
 let pendingSyncMerge = null;
+let syncConfig = null;
+let syncScheduleTimer = null;
 
 function uiIcon(name, extraClass = '') {
   return `<svg class="ui-icon ${extraClass}" aria-hidden="true" focusable="false"><use href="#i-${name}"></use></svg>`;
@@ -941,9 +943,9 @@ function openPrivacyDashboard() {
     <div class="card">
       <strong>Encrypted device sync</strong>
       <p style="font-size:13px;color:var(--muted)">Your snapshot is encrypted in this browser with a recovery key before upload. The relay receives ciphertext only. Keep the recovery key somewhere safe; losing it means the remote snapshot cannot be decrypted.</p>
-      <label class="field-label">Relay URL <input id="syncEndpointInput" type="url" value="http://localhost:4180" autocomplete="off" /></label>
-      <label class="field-label">Account ID <input id="syncAccountInput" type="text" placeholder="Must match your relay account" autocomplete="off" /></label>
-      <label class="field-label">Access token <input id="syncTokenInput" type="password" autocomplete="new-password" /></label>
+      <label class="field-label">Relay URL <input id="syncEndpointInput" type="url" value="${escapeHtml(syncConfig?.endpoint || 'http://localhost:4180')}" autocomplete="off" /></label>
+      <label class="field-label">Account ID <input id="syncAccountInput" type="text" value="${escapeHtml(syncConfig?.accountId || '')}" placeholder="Must match your relay account" autocomplete="off" /></label>
+      <label class="field-label">Access token <input id="syncTokenInput" type="password" value="${escapeHtml(syncConfig?.token || '')}" autocomplete="new-password" /></label>
       <label class="field-label">Recovery key (never sent to the relay) <input id="syncKeyInput" type="password" autocomplete="new-password" /></label>
       <div class="row-actions">
         <button id="generateSyncKeyBtn" class="btn-small">Generate recovery key</button>
@@ -953,6 +955,8 @@ function openPrivacyDashboard() {
         <button id="downloadSyncBtn" class="btn-small">Download &amp; restore</button>
         <button id="deleteSyncBtn" class="btn-small">Delete remote snapshot</button>
       </div>
+      <label class="sync-schedule-toggle"><input id="syncScheduleEnabled" type="checkbox" ${syncScheduleTimer ? 'checked' : ''} /> Enable scheduled encrypted sync for this browser session</label>
+      <label class="field-label">Schedule interval <select id="syncScheduleInterval"><option value="15">Every 15 minutes</option><option value="60">Every hour</option><option value="240">Every 4 hours</option></select></label>
       <p id="syncStatus" role="status" aria-live="polite" style="font-size:12px;color:var(--muted)">Sync is off until you enter a relay, account ID, token, and recovery key.</p>
     </div>
     ${pendingSyncMerge ? `<div class="card">
@@ -976,7 +980,19 @@ function openPrivacyDashboard() {
   document.getElementById('clearVaultBtn').addEventListener('click', () => { vault.clearAll(); openPrivacyDashboard(); });
   const keyInput = document.getElementById('syncKeyInput');
   keyInput.value = syncRecoveryKey;
+  const syncEndpointInput = document.getElementById('syncEndpointInput');
+  const syncAccountInput = document.getElementById('syncAccountInput');
+  const syncTokenInput = document.getElementById('syncTokenInput');
+  const updateSyncConfig = () => {
+    syncConfig = { endpoint: syncEndpointInput.value.trim(), accountId: syncAccountInput.value.trim(), token: syncTokenInput.value.trim() };
+  };
+  [syncEndpointInput, syncAccountInput, syncTokenInput].forEach((input) => input.addEventListener('input', updateSyncConfig));
   keyInput.addEventListener('input', () => { syncRecoveryKey = keyInput.value.trim(); });
+  document.getElementById('syncScheduleEnabled').addEventListener('change', configureSyncSchedule);
+  document.getElementById('syncScheduleInterval').addEventListener('change', () => {
+    const toggle = document.getElementById('syncScheduleEnabled');
+    if (toggle.checked) configureSyncSchedule({ currentTarget: toggle });
+  });
   document.getElementById('generateSyncKeyBtn').addEventListener('click', () => {
     syncRecoveryKey = generateRecoveryKey();
     keyInput.value = syncRecoveryKey;
@@ -1002,12 +1018,39 @@ function openPrivacyDashboard() {
 }
 
 function readSyncConfig() {
-  const endpoint = document.getElementById('syncEndpointInput').value.trim();
-  const accountId = document.getElementById('syncAccountInput').value.trim();
-  const token = document.getElementById('syncTokenInput').value.trim();
-  syncRecoveryKey = document.getElementById('syncKeyInput').value.trim();
+  const endpointInput = document.getElementById('syncEndpointInput');
+  const accountInput = document.getElementById('syncAccountInput');
+  const tokenInput = document.getElementById('syncTokenInput');
+  if (endpointInput && accountInput && tokenInput) syncConfig = { endpoint: endpointInput.value.trim(), accountId: accountInput.value.trim(), token: tokenInput.value.trim() };
+  const endpoint = syncConfig?.endpoint || '';
+  const accountId = syncConfig?.accountId || '';
+  const token = syncConfig?.token || '';
+  const keyInput = document.getElementById('syncKeyInput');
+  if (keyInput) syncRecoveryKey = keyInput.value.trim();
   if (!endpoint || !accountId || !token || !syncRecoveryKey) throw new Error('Enter the relay URL, account ID, access token, and recovery key first.');
   return { endpoint, accountId, token };
+}
+
+function configureSyncSchedule(event) {
+  if (syncScheduleTimer) {
+    clearInterval(syncScheduleTimer);
+    syncScheduleTimer = null;
+  }
+  if (!event.currentTarget.checked) {
+    setSyncStatus('Scheduled encrypted sync is off.');
+    return;
+  }
+  try {
+    readSyncConfig();
+    const intervalMinutes = Number(document.getElementById('syncScheduleInterval').value);
+    syncScheduleTimer = setInterval(() => {
+      uploadCurrentSnapshot({ scheduled: true }).catch(() => {});
+    }, intervalMinutes * 60 * 1000);
+    setSyncStatus(`Scheduled encrypted sync enabled for this browser session: every ${intervalMinutes} minutes.`);
+  } catch (error) {
+    event.currentTarget.checked = false;
+    setSyncStatus(`Scheduled sync is still off: ${error.message}`);
+  }
 }
 
 function createLocalSyncSnapshot() {
@@ -1038,7 +1081,7 @@ function setSyncStatus(message) {
   if (status) status.textContent = message;
 }
 
-async function uploadCurrentSnapshot() {
+async function uploadCurrentSnapshot({ scheduled = false } = {}) {
   try {
     const config = readSyncConfig();
     const localSnapshot = createLocalSyncSnapshot();
@@ -1049,7 +1092,7 @@ async function uploadCurrentSnapshot() {
     const result = await uploadEncryptedSnapshot({ ...config, envelope, etag: remote.etag });
     if (result.status === 'uploaded') {
       pendingSyncMerge = null;
-      setSyncStatus('Encrypted snapshot uploaded. The relay did not receive your recovery key.');
+      setSyncStatus(`${scheduled ? 'Scheduled ' : ''}encrypted snapshot uploaded. The relay did not receive your recovery key.`);
     } else {
       const latest = await downloadEncryptedSnapshot(config);
       const remoteSnapshot = latest.status === 'downloaded' ? await decryptSyncSnapshot(latest.envelope, syncRecoveryKey, config.accountId) : null;

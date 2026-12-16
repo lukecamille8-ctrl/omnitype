@@ -958,7 +958,11 @@ function openPrivacyDashboard() {
     ${pendingSyncMerge ? `<div class="card">
       <strong>Remote changes need merging</strong>
       <p style="font-size:13px;color:var(--muted)">The remote snapshot changed while this browser was preparing an upload. OmniType can combine records by ID and timestamp, keep a non-empty local draft, and show any same-timestamp conflicts before you upload.</p>
-      <div class="row-actions"><button id="mergeSyncBtn" class="btn-primary btn-small">Review and merge snapshots</button></div>
+      ${pendingSyncMerge.mergedSnapshot ? `<div class="merge-review">
+        <p class="merge-summary">${pendingSyncMerge.conflicts.length ? `${pendingSyncMerge.conflicts.length} same-timestamp conflict(s) will keep the local record.` : 'No same-timestamp conflicts were found.'}</p>
+        ${pendingSyncMerge.conflicts.length ? `<ul class="merge-conflicts">${pendingSyncMerge.conflicts.map((conflict) => `<li><code>${escapeHtml(String(conflict.id))}</code> — ${escapeHtml(conflict.type)} — local record kept</li>`).join('')}</ul>` : ''}
+        <div class="row-actions"><button id="confirmSyncMergeBtn" class="btn-primary btn-small">Upload merged snapshot</button><button id="cancelSyncMergeBtn" class="btn-small">Cancel merge</button></div>
+      </div>` : `<div class="row-actions"><button id="mergeSyncBtn" class="btn-primary btn-small">Review and merge snapshots</button></div>`}
     </div>` : ''}
   `;
   document.getElementById('togglePrivModeBtn').addEventListener('click', () => {
@@ -993,6 +997,8 @@ function openPrivacyDashboard() {
   document.getElementById('downloadSyncBtn').addEventListener('click', restoreRemoteSnapshot);
   document.getElementById('deleteSyncBtn').addEventListener('click', deleteRemoteSnapshot);
   document.getElementById('mergeSyncBtn')?.addEventListener('click', mergeAndUploadSnapshot);
+  document.getElementById('confirmSyncMergeBtn')?.addEventListener('click', confirmSyncMergeUpload);
+  document.getElementById('cancelSyncMergeBtn')?.addEventListener('click', () => { pendingSyncMerge = null; openPrivacyDashboard(); setSyncStatus('Merge cancelled. No remote data changed.'); });
 }
 
 function readSyncConfig() {
@@ -1060,11 +1066,17 @@ async function mergeAndUploadSnapshot() {
   try {
     const { config, localSnapshot, remoteSnapshot, remoteEtag } = pendingSyncMerge;
     const result = mergeSyncSnapshots(localSnapshot, remoteSnapshot);
-    const summary = result.conflicts.length
-      ? `The merge found ${result.conflicts.length} same-timestamp conflict(s); local records will be kept. `
-      : 'The merge found no same-timestamp conflicts. ';
-    if (!window.confirm(`${summary}Upload the merged snapshot?`)) { setSyncStatus('Merge cancelled. No remote data changed.'); return; }
-    const envelope = await encryptSyncSnapshot(result.snapshot, syncRecoveryKey, config.accountId);
+    pendingSyncMerge = { ...pendingSyncMerge, config, remoteEtag, mergedSnapshot: result.snapshot, conflicts: result.conflicts };
+    openPrivacyDashboard();
+    setSyncStatus('Merge preview ready. Review the conflict list before uploading.');
+  } catch (error) { setSyncStatus(`Merge preview failed: ${error.message}`); }
+}
+
+async function confirmSyncMergeUpload() {
+  if (!pendingSyncMerge?.mergedSnapshot) return;
+  try {
+    const { config, remoteEtag, mergedSnapshot, conflicts } = pendingSyncMerge;
+    const envelope = await encryptSyncSnapshot(mergedSnapshot, syncRecoveryKey, config.accountId);
     const uploaded = await uploadEncryptedSnapshot({ ...config, envelope, etag: remoteEtag });
     if (uploaded.status === 'conflict') {
       setSyncStatus('The remote changed again. Download the latest snapshot and start the merge again.');
@@ -1072,8 +1084,8 @@ async function mergeAndUploadSnapshot() {
     }
     pendingSyncMerge = null;
     openPrivacyDashboard();
-    setSyncStatus(`Merged snapshot uploaded. ${result.conflicts.length} conflict(s) used the local record.`);
-  } catch (error) { setSyncStatus(`Merge failed: ${error.message}`); }
+    setSyncStatus(`Merged snapshot uploaded. ${conflicts.length} conflict(s) used the local record.`);
+  } catch (error) { setSyncStatus(`Merged upload failed: ${error.message}`); }
 }
 
 async function restoreRemoteSnapshot() {

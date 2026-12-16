@@ -292,4 +292,6 @@ body.reduced-motion * { transition: none !important; animation: none !important;
 .row-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
 .field-label { display: flex; flex-direction: column; gap: 5px; margin-top: 9px; color: var(--muted); font-size: 12px; }
 .field-label input { width: 100%; min-height: 36px; box-sizing: border-box; border: 1px solid var(--border); border-radius: 8px; padding: 7px 9px; background: var(--surface-2); color: var(--text); }
+.merge-summary { margin: 8px 0 5px; color: var(--text); font-size: 13px; }
+.merge-conflicts { margin: 5px 0 8px; padding-left: 20px; color: var(--muted); font-size: 12px; max-height: 120px; overflow: auto; }
 .autocorrect-notice { font-size: 12px; color: var(--lime); }

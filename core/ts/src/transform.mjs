@@ -4,6 +4,7 @@
 import { translateOfflineSegment } from './translate.mjs';
 import { evaluateExpression, solveLinearEquation, solveQuadraticEquation } from './math.mjs';
 import { extractEntities } from './objects.mjs';
+import { extractTasks, tasksToChecklist } from './tasks.mjs';
 
 const LOCAL_DICTIONARY = {
   septante: {
@@ -157,10 +158,8 @@ export function runLocalTransform(actionId, inputText, options = {}) {
       return { text: sentences.slice(0, 2).join(' ') || text, note: 'Extractive local summary.' };
     }
     case 'EXTRACT_TASKS': {
-      const lines = text.split(/(?<=[.!?])\s+|\r?\n/).filter(Boolean);
-      const tasks = lines.filter((l) => /\b(todo|please|need to|must|will|send|review|schedule|prepare|follow up|asap)\b/i.test(l));
-      const formatted = tasks.length ? tasks.map((t) => `- [ ] ${t.trim()}`).join('\n') : '- [ ] No explicit action items detected.';
-      return { text: formatted, note: 'Extracted candidate tasks locally.' };
+      const tasks = extractTasks(text, { referenceDate: options.referenceDate || new Date(), source: options.source || 'selection' });
+      return { text: tasks.length ? tasksToChecklist(tasks) : '- [ ] No explicit action items detected.', tasks, note: 'Extracted explicit action items locally; owners and dates are included only when present.' };
     }
     case 'EXTRACT_ENTITIES': {
       const e = extractEntities(text);

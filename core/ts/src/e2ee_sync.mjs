@@ -4,6 +4,10 @@ const ENVELOPE_FORMAT = 'omnitype.e2ee.snapshot';
 const ENVELOPE_VERSION = 1;
 const ALGORITHM = 'AES-256-GCM+HKDF-SHA-256';
 const MAX_SNAPSHOT_BYTES = 4 * 1024 * 1024;
+const RECOVERY_BACKUP_FORMAT = 'omnitype.recovery-backup';
+const RECOVERY_BACKUP_VERSION = 1;
+const RECOVERY_BACKUP_ALGORITHM = 'AES-256-GCM+PBKDF2-SHA-256';
+const RECOVERY_BACKUP_ITERATIONS = 310000;
 
 function bytesToBase64Url(bytes) {
   let binary = '';
@@ -40,10 +44,68 @@ async function deriveAesKey(keyBytes, salt, accountId, crypto) {
   );
 }
 
+async function derivePassphraseKey(passphrase, salt, crypto) {
+  if (typeof passphrase !== 'string' || passphrase.length < 12 || passphrase.length > 512) {
+    throw new TypeError('Recovery backup passphrases must be 12–512 characters long.');
+  }
+  const material = await crypto.subtle.importKey('raw', encoder.encode(passphrase), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey(
+    { name: 'PBKDF2', hash: 'SHA-256', salt, iterations: RECOVERY_BACKUP_ITERATIONS },
+    material,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt'],
+  );
+}
+
 /** Generate this once, show it to the user, and keep it off the sync server. */
 export function generateRecoveryKey(cryptoImpl) {
   const crypto = cryptoApi(cryptoImpl);
   return bytesToBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+}
+
+/**
+ * Encrypt a recovery key into a portable backup controlled by the user.
+ * The passphrase and recovery key never leave this process; the resulting
+ * JSON contains only salt, IV and authenticated ciphertext.
+ */
+export async function createRecoveryBackup(recoveryKey, passphrase, cryptoImpl) {
+  const crypto = cryptoApi(cryptoImpl);
+  const keyBytes = assertKey(recoveryKey);
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await derivePassphraseKey(passphrase, salt, crypto);
+  const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: encoder.encode(`${RECOVERY_BACKUP_FORMAT}:${RECOVERY_BACKUP_VERSION}`), tagLength: 128 }, key, encoder.encode(bytesToBase64Url(keyBytes)));
+  return {
+    format: RECOVERY_BACKUP_FORMAT,
+    version: RECOVERY_BACKUP_VERSION,
+    algorithm: RECOVERY_BACKUP_ALGORITHM,
+    kdfIterations: RECOVERY_BACKUP_ITERATIONS,
+    salt: bytesToBase64Url(salt),
+    iv: bytesToBase64Url(iv),
+    ciphertext: bytesToBase64Url(new Uint8Array(ciphertext)),
+  };
+}
+
+/** Restore a recovery key from a user-held encrypted backup. */
+export async function restoreRecoveryKeyFromBackup(backup, passphrase, cryptoImpl) {
+  if (!backup || backup.format !== RECOVERY_BACKUP_FORMAT || backup.version !== RECOVERY_BACKUP_VERSION || backup.algorithm !== RECOVERY_BACKUP_ALGORITHM || backup.kdfIterations !== RECOVERY_BACKUP_ITERATIONS) {
+    throw new TypeError('Unsupported recovery backup.');
+  }
+  const crypto = cryptoApi(cryptoImpl);
+  const salt = base64UrlToBytes(backup.salt);
+  const iv = base64UrlToBytes(backup.iv);
+  const ciphertext = base64UrlToBytes(backup.ciphertext);
+  if (salt.byteLength !== 16 || iv.byteLength !== 12 || ciphertext.byteLength < 32 || ciphertext.byteLength > 128) throw new RangeError('Recovery backup parameters are invalid.');
+  const key = await derivePassphraseKey(passphrase, salt, crypto);
+  try {
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: encoder.encode(`${RECOVERY_BACKUP_FORMAT}:${RECOVERY_BACKUP_VERSION}`), tagLength: 128 }, key, ciphertext);
+    const recoveryKey = decoder.decode(plain);
+    assertKey(recoveryKey);
+    return recoveryKey;
+  } catch {
+    throw new Error('Unable to restore the recovery key. Check the backup and passphrase.');
+  }
 }
 
 /** Encrypt a complete user-authorized snapshot. No plaintext field enters the envelope. */

@@ -16,7 +16,7 @@ import { calculateLoan, splitBill, calculateMargin, dateDifferenceDays } from '/
 import { CAPABILITIES_CATALOG, searchAllCapabilities, getCapabilityCategories } from '/core/ts/src/capabilities_catalog.mjs';
 import { convertCase, countTextStats, deduplicateLines, cleanWhitespace, maskSensitivePII } from '/core/ts/src/extra_tools.mjs';
 import { executeSkill } from '/core/ts/src/skills.mjs';
-import { generateRecoveryKey, encryptSyncSnapshot, decryptSyncSnapshot, mergeSyncSnapshots, uploadEncryptedSnapshot, downloadEncryptedSnapshot, deleteEncryptedSnapshot } from '/core/ts/src/e2ee_sync.mjs';
+import { createRecoveryBackup, generateRecoveryKey, encryptSyncSnapshot, decryptSyncSnapshot, mergeSyncSnapshots, restoreRecoveryKeyFromBackup, uploadEncryptedSnapshot, downloadEncryptedSnapshot, deleteEncryptedSnapshot } from '/core/ts/src/e2ee_sync.mjs';
 import { ModelRegistry, FeedbackManager, formatMeetingMinutes, buildPackingList, lookupChord } from '/core/ts/src/governance.mjs';
 import { extractTasks, tasksToChecklist, LocalTaskStore } from '/core/ts/src/tasks.mjs';
 
@@ -499,6 +499,16 @@ function downloadExport(format, title, clips, opts = {}) {
   URL.revokeObjectURL(url);
 }
 
+function downloadJsonFile(filename, value) {
+  const blob = new Blob([JSON.stringify(value, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  URL.revokeObjectURL(url);
+}
+
 function openVoiceTool() {
   const policy = getPolicy();
   book.setWindowState('expanded');
@@ -964,10 +974,14 @@ function openPrivacyDashboard() {
       <label class="field-label">Account ID <input id="syncAccountInput" type="text" value="${escapeHtml(syncConfig?.accountId || '')}" placeholder="Must match your relay account" autocomplete="off" /></label>
       <label class="field-label">Access token <input id="syncTokenInput" type="password" value="${escapeHtml(syncConfig?.token || '')}" autocomplete="new-password" /></label>
       <label class="field-label">Recovery key (never sent to the relay) <input id="syncKeyInput" type="password" autocomplete="new-password" /></label>
+      <label class="field-label">Backup passphrase (12+ characters; never stored) <input id="syncBackupPassphraseInput" type="password" autocomplete="new-password" /></label>
       <div class="row-actions">
         <button id="generateSyncKeyBtn" class="btn-small">Generate recovery key</button>
         <button id="revealSyncKeyBtn" class="btn-small">Show recovery key</button>
         <button id="copySyncKeyBtn" class="btn-small">Copy recovery key</button>
+        <button id="exportRecoveryBackupBtn" class="btn-small">Export encrypted key backup</button>
+        <button id="importRecoveryBackupBtn" class="btn-small">Import encrypted key backup</button>
+        <input id="importRecoveryBackupInput" type="file" accept="application/json,.json" hidden />
         <button id="uploadSyncBtn" class="btn-small">Encrypt &amp; upload snapshot</button>
         <button id="downloadSyncBtn" class="btn-small">Download &amp; restore</button>
         <button id="deleteSyncBtn" class="btn-small">Delete remote snapshot</button>
@@ -1025,6 +1039,28 @@ function openPrivacyDashboard() {
       await navigator.clipboard.writeText(keyInput.value);
       setSyncStatus('Recovery key copied by your request. Store it somewhere separate from this device.');
     } catch (error) { setSyncStatus(`Could not copy recovery key: ${error.message}`); }
+  });
+  const backupPassphraseInput = document.getElementById('syncBackupPassphraseInput');
+  const backupFileInput = document.getElementById('importRecoveryBackupInput');
+  document.getElementById('exportRecoveryBackupBtn').addEventListener('click', async () => {
+    try {
+      if (!keyInput.value) throw new Error('Generate or enter a recovery key first.');
+      const backup = await createRecoveryBackup(keyInput.value.trim(), backupPassphraseInput.value);
+      downloadJsonFile('omnitype-recovery-backup.json', backup);
+      setSyncStatus('Encrypted recovery backup downloaded. Keep the passphrase separate from this file.');
+    } catch (error) { setSyncStatus(`Could not export recovery backup: ${error.message}`); }
+  });
+  document.getElementById('importRecoveryBackupBtn').addEventListener('click', () => backupFileInput.click());
+  backupFileInput.addEventListener('change', async () => {
+    const file = backupFileInput.files?.[0];
+    if (!file) return;
+    try {
+      const backup = JSON.parse(await file.text());
+      syncRecoveryKey = await restoreRecoveryKeyFromBackup(backup, backupPassphraseInput.value);
+      keyInput.value = syncRecoveryKey;
+      setSyncStatus('Recovery key restored locally from the encrypted backup. It was not uploaded.');
+    } catch (error) { setSyncStatus(`Could not import recovery backup: ${error.message}`); }
+    backupFileInput.value = '';
   });
   document.getElementById('uploadSyncBtn').addEventListener('click', uploadCurrentSnapshot);
   document.getElementById('downloadSyncBtn').addEventListener('click', restoreRemoteSnapshot);

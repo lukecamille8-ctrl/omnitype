@@ -5,7 +5,7 @@ import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createSyncServer } from '../../../apps/sync-server/server.mjs';
-import { decryptSyncSnapshot, downloadEncryptedSnapshot, encryptSyncSnapshot, generateRecoveryKey, mergeSyncSnapshots, uploadEncryptedSnapshot, deleteEncryptedSnapshot } from '../src/e2ee_sync.mjs';
+import { createRecoveryBackup, decryptSyncSnapshot, downloadEncryptedSnapshot, encryptSyncSnapshot, generateRecoveryKey, mergeSyncSnapshots, restoreRecoveryKeyFromBackup, uploadEncryptedSnapshot, deleteEncryptedSnapshot } from '../src/e2ee_sync.mjs';
 import { executeWasmSkill } from '../src/wasm_skills_node.mjs';
 import { canonicalSkillPayload, verifySignedSkillPackage } from '../src/skill_governance.mjs';
 import { generateKeyPairSync, sign } from 'node:crypto';
@@ -99,6 +99,16 @@ test('WebAssembly Skills require a user-approved digest and run without imports'
   assert.equal(result.output, 'ok');
   assert.equal(result.sha256, approvedSha256);
   await assert.rejects(executeWasmSkill({ moduleBytes, input: 'local input', approvedSha256: '0'.repeat(64) }), /not been approved/);
+});
+
+test('Recovery backup encrypts the key locally and restores only with the passphrase', async () => {
+  const recoveryKey = generateRecoveryKey();
+  const backup = await createRecoveryBackup(recoveryKey, 'correct horse battery staple');
+  assert.equal(backup.format, 'omnitype.recovery-backup');
+  assert.equal(JSON.stringify(backup).includes(recoveryKey), false);
+  assert.equal(await restoreRecoveryKeyFromBackup(backup, 'correct horse battery staple'), recoveryKey);
+  await assert.rejects(restoreRecoveryKeyFromBackup(backup, 'wrong passphrase'), /Unable to restore/);
+  await assert.rejects(createRecoveryBackup(recoveryKey, 'short'), /12/);
 });
 
 test('Encrypted sync merge unions records and reports same-timestamp conflicts', () => {

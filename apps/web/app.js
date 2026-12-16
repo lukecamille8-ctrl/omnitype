@@ -18,6 +18,7 @@ import { convertCase, countTextStats, deduplicateLines, cleanWhitespace, maskSen
 import { executeSkill } from '/core/ts/src/skills.mjs';
 import { generateRecoveryKey, encryptSyncSnapshot, decryptSyncSnapshot, mergeSyncSnapshots, uploadEncryptedSnapshot, downloadEncryptedSnapshot, deleteEncryptedSnapshot } from '/core/ts/src/e2ee_sync.mjs';
 import { ModelRegistry, FeedbackManager, formatMeetingMinutes, buildPackingList, lookupChord } from '/core/ts/src/governance.mjs';
+import { extractTasks, tasksToChecklist, LocalTaskStore } from '/core/ts/src/tasks.mjs';
 
 const hostInput = document.getElementById('hostInput');
 const fieldTypeSelect = document.getElementById('fieldTypeSelect');
@@ -53,6 +54,7 @@ const snippets = new SnippetManager();
 const notesStore = new NotesAndStudyStore();
 const modelRegistry = new ModelRegistry();
 const feedbackMgr = new FeedbackManager();
+const taskStore = new LocalTaskStore();
 
 let styleProfile = { regionalSpelling: 'us', avoidedWords: ['basically', 'literally'], formality: 'professional' };
 let customSkills = [];
@@ -678,12 +680,15 @@ function openWorkTravelTool() {
   renderWindowChrome();
   rwCanvas.innerHTML = `
     <div class="card">
-      <strong>Work Minutes &amp; Travel Packing Generator</strong>
+      <strong>Work Minutes, Tasks &amp; Travel</strong>
       <div class="row-actions">
         <button id="genMinutesBtn" class="btn-small">Format Host as Meeting Minutes</button>
+        <button id="extractTasksBtn" class="btn-primary btn-small">Extract Tasks</button>
         <button id="genPackBtn" class="btn-small">3-Day Packing List</button>
       </div>
+      <p style="font-size:12px;color:var(--muted)">Owners and due dates appear only when explicitly present in the text. No deadlines are invented.</p>
       <pre id="wtOut" style="white-space:pre-wrap;margin-top:8px"></pre>
+      <div id="taskList" style="margin-top:8px"></div>
     </div>
   `;
   document.getElementById('genMinutesBtn').addEventListener('click', () => {
@@ -691,6 +696,17 @@ function openWorkTravelTool() {
   });
   document.getElementById('genPackBtn').addEventListener('click', () => {
     document.getElementById('wtOut').textContent = buildPackingList(3, 'mild');
+  });
+  document.getElementById('extractTasksBtn').addEventListener('click', () => {
+    const extracted = extractTasks(hostInput.value, { source: 'host-field' });
+    const saved = taskStore.add(extracted);
+    document.getElementById('wtOut').textContent = saved.length ? tasksToChecklist(saved) : '- [ ] No explicit action items detected.';
+    document.getElementById('taskList').innerHTML = saved.length
+      ? `<div class="card"><strong>Saved locally (${taskStore.tasks.length})</strong>${taskStore.search('').slice(0, 12).map((task) => `<label style="display:block;margin-top:6px"><input type="checkbox" data-task-id="${escapeHtml(task.task_id)}" ${task.status === 'completed' ? 'checked' : ''} /> ${escapeHtml(task.action)}${task.owner ? ` — ${escapeHtml(task.owner)}` : ''}${task.due_date ? ` <span style="color:var(--muted)">(due ${escapeHtml(task.due_date)})</span>` : ''}</label>`).join('')}</div>`
+      : '';
+    document.querySelectorAll('[data-task-id]').forEach((input) => input.addEventListener('change', () => {
+      taskStore.update(input.dataset.taskId, { status: input.checked ? 'completed' : 'open' });
+    }));
   });
 }
 
@@ -914,6 +930,7 @@ function runCapabilityById(capId) {
   if (capId.startsWith('voice_')) return openVoiceTool();
   if (capId.startsWith('snip_')) return openSnippetsTool();
   if (capId.startsWith('dict_') || capId.startsWith('learn_')) return openDictionaryTool();
+  if (capId.startsWith('work_')) return openWorkTravelTool();
   if (capId.startsWith('priv_')) return openPrivacyDashboard();
   if (capId === 'pain_case_converter') { applyTextToHost(convertCase(sel.text, 'title'), 'CASE_TITLE', sel); return openSelectTool(); }
   if (capId === 'pain_word_char_count') {

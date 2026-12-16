@@ -20,6 +20,7 @@ import { exportClips } from '../src/exporters.mjs';
 import { CAPABILITIES_CATALOG, searchAllCapabilities } from '../src/capabilities_catalog.mjs';
 import { convertCase, countTextStats, deduplicateLines, cleanWhitespace, maskSensitivePII, toRomanNumeral, hexToRgb } from '../src/extra_tools.mjs';
 import { ModelRegistry, FeedbackManager, formatMeetingMinutes, buildPackingList, lookupChord } from '../src/governance.mjs';
+import { extractTasks, tasksToChecklist, LocalTaskStore } from '../src/tasks.mjs';
 
 test('Context Engine: password field triggers restricted mode', () => {
   const policy = getFieldPolicy('password');
@@ -299,4 +300,25 @@ test('Deep Spec Sweep: model registry, feedback scrubbing, work/travel & chords'
   assert.ok(formatMeetingMinutes('Decided to launch v1.\nWill send notes tomorrow.').includes('- [ ] Will send notes tomorrow.'));
   assert.ok(buildPackingList(3, 'cold').includes('Warm Coat'));
   assert.deepEqual(lookupChord('Cm').notes, ['C', 'Eb', 'G']);
+});
+
+test('Local task extraction: preserves explicit owner, due date, status and checklist state', () => {
+  const tasks = extractTasks(
+    '[x] Alice: send the report by 2026-12-20\nBob: review the invoice tomorrow\nPlease schedule the follow-up next Monday',
+    { referenceDate: new Date('2026-12-16T12:00:00Z'), source: 'meeting' },
+  );
+  assert.equal(tasks.length, 3);
+  assert.deepEqual(tasks[0], {
+    task_id: 'task_1', action: 'send the report', owner: 'Alice', due_date: '2026-12-20', status: 'completed', source: 'meeting', priority: null, raw_text: '[x] Alice: send the report by 2026-12-20',
+  });
+  assert.equal(tasks[1].owner, 'Bob');
+  assert.equal(tasks[1].due_date, '2026-12-17');
+  assert.equal(tasks[2].due_date, '2026-12-21');
+  assert.ok(tasksToChecklist(tasks).includes('- [x] send the report — Alice (due 2026-12-20)'));
+  const store = new LocalTaskStore();
+  const saved = store.add(tasks);
+  assert.equal(saved.length, 3);
+  assert.equal(store.update(saved[1].task_id, { status: 'completed' }).status, 'completed');
+  assert.equal(store.search('Bob').length, 1);
+  assert.ok(store.toChecklist().includes('[x] review the invoice'));
 });

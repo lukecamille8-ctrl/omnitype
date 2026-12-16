@@ -19,6 +19,7 @@ import { executeSkill } from '/core/ts/src/skills.mjs';
 import { createRecoveryBackup, generateRecoveryKey, encryptSyncSnapshot, decryptSyncSnapshot, mergeSyncSnapshots, restoreRecoveryKeyFromBackup, uploadEncryptedSnapshot, downloadEncryptedSnapshot, deleteEncryptedSnapshot } from '/core/ts/src/e2ee_sync.mjs';
 import { ModelRegistry, FeedbackManager, formatMeetingMinutes, buildPackingList, lookupChord } from '/core/ts/src/governance.mjs';
 import { extractTasks, tasksToChecklist, LocalTaskStore } from '/core/ts/src/tasks.mjs';
+import { searchKnowledge } from '/core/ts/src/knowledge_search.mjs';
 
 const hostInput = document.getElementById('hostInput');
 const fieldTypeSelect = document.getElementById('fieldTypeSelect');
@@ -420,30 +421,25 @@ function openVaultTool() {
   const renderList = (query = '') => {
     const usage = vault.getStorageUsage();
     const smart = vault.getSmartCollections();
-    const items = vault.search(query, { smartFilter, onlyTrashed });
+    const clipItems = vault.search(query, { smartFilter, onlyTrashed });
+    const items = smartFilter || onlyTrashed
+      ? clipItems.map((record) => ({ kind: 'clip', id: record.clip_id, title: record.title, content: record.content, record }))
+      : searchKnowledge({ query, clips: clipItems, notes: notesStore.notes, discussions: book.discussions, tasks: taskStore.tasks, snippets: snippets.snippets, customSkills });
     document.getElementById('vaultStats').textContent = `Storage: ${usage.usedBytes}B / ${(usage.maxBytes / 1048576).toFixed(0)}MB • Pinned(${smart.pinned}) Links(${smart.links}) Trash(${smart.trash})`;
     const listEl = document.getElementById('vaultList');
-    listEl.innerHTML = items.map((c) => `
-      <div class="card" style="margin-top:6px">
-        <div style="display:flex;justify-content:space-between">
-          <strong>${escapeHtml(c.title)}</strong>
-          <span class="clip-meta">${c.is_pinned ? `${uiIcon('pin')} Pinned` : c.retention_policy} • v${c.versions.length + 1}</span>
-        </div>
-        <div style="font-size:13px;margin-top:4px">${escapeHtml(c.content)}</div>
-        <div class="row-actions">
-          ${c.is_trashed
-            ? `<button class="btn-small v-restore" data-id="${c.clip_id}">Restore</button>`
-            : `<button class="btn-small v-insert" data-id="${c.clip_id}">Insert</button>
-               <button class="btn-small v-pin" data-id="${c.clip_id}">${c.is_pinned ? 'Unpin' : 'Pin'}</button>
-               <button class="btn-small v-trash" data-id="${c.clip_id}">Trash</button>
-               <button class="btn-small v-exp" data-fmt="docx" data-id="${c.clip_id}">.docx</button>`}
-        </div>
-      </div>
-    `).join('') || '<div style="color:var(--muted)">No matching clips.</div>';
+    listEl.innerHTML = items.map((item) => {
+      const c = item.kind === 'clip' ? (item.record || item) : null;
+      if (!c) return `<div class="card" style="margin-top:6px"><div style="display:flex;justify-content:space-between"><strong>${escapeHtml(item.title)}</strong><span class="clip-meta">${escapeHtml(item.provenance || item.kind)} • local</span></div><div style="font-size:13px;margin-top:4px">${escapeHtml(item.snippet || item.content)}</div><div class="row-actions"><button class="btn-small k-insert" data-kind="${escapeHtml(item.kind)}" data-id="${escapeHtml(item.id)}">Insert</button></div></div>`;
+      return `<div class="card" style="margin-top:6px"><div style="display:flex;justify-content:space-between"><strong>${escapeHtml(c.title)}</strong><span class="clip-meta">${c.is_pinned ? `${uiIcon('pin')} Pinned` : c.retention_policy} • v${c.versions.length + 1}</span></div><div style="font-size:13px;margin-top:4px">${escapeHtml(c.content)}</div><div class="row-actions">${c.is_trashed ? `<button class="btn-small v-restore" data-id="${c.clip_id}">Restore</button>` : `<button class="btn-small v-insert" data-id="${c.clip_id}">Insert</button><button class="btn-small v-pin" data-id="${c.clip_id}">${c.is_pinned ? 'Unpin' : 'Pin'}</button><button class="btn-small v-trash" data-id="${c.clip_id}">Trash</button><button class="btn-small v-exp" data-fmt="docx" data-id="${c.clip_id}">.docx</button>`}</div></div>`;
+    }).join('') || '<div style="color:var(--muted)">No matching local knowledge.</div>';
 
     listEl.querySelectorAll('.v-insert').forEach((b) => b.addEventListener('click', () => {
       const c = vault.clips.find((x) => x.clip_id === b.dataset.id);
       if (c) insertAtCursor(c.content);
+    }));
+    listEl.querySelectorAll('.k-insert').forEach((b) => b.addEventListener('click', () => {
+      const result = items.find((item) => item.kind === b.dataset.kind && item.id === b.dataset.id);
+      if (result?.content) insertAtCursor(result.content);
     }));
     listEl.querySelectorAll('.v-pin').forEach((b) => b.addEventListener('click', () => {
       vault.togglePin(b.dataset.id);
@@ -467,7 +463,7 @@ function openVaultTool() {
     <div class="card">
       <div id="vaultStats" style="font-size:11px;color:var(--muted);margin-bottom:6px"></div>
       <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-        <input id="vaultSearch" type="text" placeholder="Search clips..." style="flex:1" />
+        <input id="vaultSearch" type="text" placeholder="Search clips, notes, discussions, tasks and Skills..." style="flex:1" />
         <button id="fAll" class="btn-small">All</button>
         <button id="fPin" class="btn-small">Pinned</button>
         <button id="fTrash" class="btn-small">Trash</button>

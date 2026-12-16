@@ -21,6 +21,7 @@ import { CAPABILITIES_CATALOG, searchAllCapabilities } from '../src/capabilities
 import { convertCase, countTextStats, deduplicateLines, cleanWhitespace, maskSensitivePII, toRomanNumeral, hexToRgb } from '../src/extra_tools.mjs';
 import { ModelRegistry, FeedbackManager, formatMeetingMinutes, buildPackingList, lookupChord } from '../src/governance.mjs';
 import { extractTasks, tasksToChecklist, LocalTaskStore } from '../src/tasks.mjs';
+import { searchKnowledge } from '../src/knowledge_search.mjs';
 
 test('Context Engine: password field triggers restricted mode', () => {
   const policy = getFieldPolicy('password');
@@ -321,4 +322,17 @@ test('Local task extraction: preserves explicit owner, due date, status and chec
   assert.equal(store.update(saved[1].task_id, { status: 'completed' }).status, 'completed');
   assert.equal(store.search('Bob').length, 1);
   assert.ok(store.toChecklist().includes('[x] review the invoice'));
+});
+
+test('Local knowledge search spans clips, notes, discussions and tasks with provenance', () => {
+  const results = searchKnowledge({
+    query: 'invoice',
+    clips: [{ clip_id: 'c1', title: 'Invoice source', content: 'Invoice total is 500 USD.', created_at: '2026-12-16T10:00:00Z' }],
+    notes: [{ note_id: 'n1', title: 'Sprint note', body: 'Review invoice before Friday.', tags: ['finance'] }],
+    discussions: [{ discussion_id: 'd1', title: 'Planning', messages: [{ content: 'Discuss invoice approval', role: 'user' }] }],
+    tasks: [{ task_id: 't1', action: 'Review invoice', owner: 'Alice', source: 'meeting' }],
+  });
+  assert.deepEqual(results.map((item) => item.kind).sort(), ['clip', 'discussion', 'note', 'task']);
+  assert.ok(results.every((item) => item.privacy_label.includes('local')));
+  assert.equal(results.find((item) => item.kind === 'task').provenance, 'meeting');
 });

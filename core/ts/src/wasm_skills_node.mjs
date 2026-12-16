@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { Worker } from 'node:worker_threads';
+import { verifySignedSkillPackage } from './skill_governance.mjs';
 
 const WORKER_SOURCE = String.raw`
 const { parentPort, workerData } = require('node:worker_threads');
@@ -109,4 +110,15 @@ export async function executeWasmSkill({ moduleBytes, input, approvedSha256, tim
       if (!settled && code !== 0) finish(reject, new Error(`Skill worker exited with code ${code}.`));
     });
   });
+}
+
+/**
+ * Verify publisher governance and execute the package through the same sandbox.
+ * Callers cannot accidentally approve an unsigned module by using this entrypoint.
+ */
+export async function executeSignedWasmSkill({ manifest, moduleBytes, keyId, signature, trustedPublisherKeys, revokedKeyIds = [], cryptoImpl = globalThis.crypto, ...limits }) {
+  const verification = await verifySignedSkillPackage({ manifest, moduleBytes, keyId, signature, trustedPublisherKeys, revokedKeyIds, cryptoImpl });
+  if (!verification.trusted) throw new Error(`Signed Skill package rejected: ${verification.reason}`);
+  const result = await executeWasmSkill({ moduleBytes, approvedSha256: verification.moduleSha256, ...limits });
+  return { ...result, signed: true, publisherKeyId: verification.keyId, manifestId: manifest.id };
 }

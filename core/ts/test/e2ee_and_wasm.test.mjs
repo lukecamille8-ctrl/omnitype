@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createSyncServer } from '../../../apps/sync-server/server.mjs';
 import { createRecoveryBackup, decryptSyncSnapshot, downloadEncryptedSnapshot, encryptSyncSnapshot, generateRecoveryKey, mergeSyncSnapshots, restoreRecoveryKeyFromBackup, uploadEncryptedSnapshot, deleteEncryptedSnapshot } from '../src/e2ee_sync.mjs';
-import { executeWasmSkill } from '../src/wasm_skills_node.mjs';
+import { executeSignedWasmSkill, executeWasmSkill } from '../src/wasm_skills_node.mjs';
 import { canonicalSkillPayload, verifySignedSkillPackage } from '../src/skill_governance.mjs';
 import { generateKeyPairSync, sign } from 'node:crypto';
 
@@ -159,4 +159,23 @@ test('Signed Skills verify publisher identity and reject revoked or tampered pac
     trustedPublisherKeys: { 'publisher-1': toB64(publicKeyBytes) },
   });
   assert.equal(tampered.trusted, false);
+});
+
+test('Signed Skill execution requires publisher verification before sandbox execution', async () => {
+  const manifest = {
+    id: 'signed.exec', name: 'Signed Exec', version: '1.0.0', description: 'Signed executable Skill', author: 'Publisher', license: 'MIT',
+    input_types: ['sentence'], output_type: 'text', permissions: [], local_only: true, steps: [{ action: 'WASM' }],
+  };
+  const moduleBytes = tinyWasmSkill();
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+  const toB64 = (bytes) => Buffer.from(bytes).toString('base64url');
+  const moduleSha256 = createHash('sha256').update(moduleBytes).digest('hex');
+  const signature = sign(null, canonicalSkillPayload(manifest, moduleSha256), privateKey);
+  const result = await executeSignedWasmSkill({
+    manifest, moduleBytes, keyId: 'publisher-1', signature: toB64(signature),
+    trustedPublisherKeys: { 'publisher-1': toB64(publicKey.export({ format: 'der', type: 'spki' }).subarray(-32)) }, input: 'local input',
+  });
+  assert.equal(result.output, 'ok');
+  assert.equal(result.signed, true);
+  await assert.rejects(executeSignedWasmSkill({ manifest: { ...manifest, name: 'tampered' }, moduleBytes, keyId: 'publisher-1', signature: toB64(signature), trustedPublisherKeys: { 'publisher-1': toB64(publicKey.export({ format: 'der', type: 'spki' }).subarray(-32)) }, input: 'local input' }), /rejected/);
 });

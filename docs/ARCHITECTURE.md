@@ -38,6 +38,7 @@ Keyboard / Selection / Voice / Clipboard
   - `skills.ts`: Declarative Skill manifest validator & sandboxed step executor.
   - `e2ee_sync.mjs`: Client-side AES-GCM encrypted snapshots, recovery-key derivation, and conditional relay API.
   - `wasm_skills_node.mjs`: Worker-isolated, no-import WebAssembly runner for locally approved modules.
+  - `skill_governance.mjs`: Canonical Skill package payloads and Ed25519 publisher-key verification with revocation checks.
 - `apps/android-ime/`: Native Kotlin `InputMethodService` (`OmniInputMethodService`), `EditorInfo` field-type adapter, 2-layer Suggestions + Omni Dock, inline Result Window shell, and Companion App (`MainActivity`) with Settings, Clipboard Vault, and Privacy Dashboard.
 - `apps/sync-server/`: Self-hosted opaque snapshot relay with per-account tokens, CORS allowlisting, atomic writes, and ETag conflict checks. The relay stores encrypted envelopes only.
 - `apps/web/`: Interactive browser simulator & testbed wired directly to `core/ts` so every workflow can be experienced and tested end-to-end.
@@ -47,4 +48,4 @@ Keyboard / Selection / Voice / Clipboard
 - The browser encrypts a user-authorized snapshot before network transmission. AES-GCM uses a random nonce; HKDF-SHA-256 derives an account-scoped key from a random 256-bit recovery key. The recovery key and plaintext stay in the client. Keep recovery key and relay bearer token separate.
 - The relay stores one snapshot per account and uses conditional writes to detect stale updates. It does not merge devices, recover lost keys, schedule background sync, or provide account registration. Deploy behind HTTPS with secret-managed per-account tokens.
 - Third-party WebAssembly modules run in a disposable Node worker with no imports, no WASI, a module-declared memory ceiling, input/output caps, and a wall-clock termination limit. A user-approved SHA-256 digest is required. Modules receive no filesystem, network, clock, or application host functions.
-- Marketplace publisher signatures/revocation, production key recovery, multi-device merge, and iOS builds remain unimplemented platform/product work.
+- Marketplace discovery/review, production key recovery, persistent background scheduling, multi-device field-level conflict resolution, and iOS builds remain unimplemented platform/product work. Signed package verification is available before local sandbox admission.

@@ -72,6 +72,7 @@ Status legend: `tested` | `implemented` | `not_started` | `blocked` | `deferred`
 | Privacy Dashboard, Telemetry Scrubber & Zero-Content Feedback Lifecycle | `tested` | `core/ts/src/privacy.mjs`, `core/ts/src/governance.mjs` |
 | User-approved no-import WebAssembly Skill runner with worker timeout, bounded memory, and bounded I/O | `implemented` | `core/ts/src/wasm_skills_node.mjs`; Node runtime only; WASI/host imports are denied |
 | Encrypted snapshot client and ciphertext-only self-hosted sync relay | `implemented` | `core/ts/src/e2ee_sync.mjs`, `apps/sync-server/server.mjs`; opt-in API, per-account bearer tokens, ETag conflict guard |
-| Hosted marketplace, publisher signatures/revocation and iOS app/keyboard | `deferred` / `blocked` | Marketplace/deployment remain; iOS native build requires macOS + Xcode |
+| Hosted marketplace and iOS app/keyboard | `deferred` / `blocked` | Marketplace/deployment remain; iOS native build requires macOS + Xcode |
+| Signed Skill package verification and publisher-key revocation checks | `implemented` | `core/ts/src/skill_governance.mjs`; verifies Ed25519 signatures over canonical manifest + module digest and rejects revoked/untrusted keys before sandbox admission |
 | Cross-device encrypted snapshot merge UI | `implemented` | Web Privacy panel detects stale writes, previews a deterministic ID/timestamp merge, reports same-timestamp conflicts, and requires confirmation before upload |
 | User-enabled session-only scheduled encrypted sync | `implemented` | Web Privacy panel offers 15-minute, hourly, and 4-hour intervals; credentials remain in memory and the timer stops when the page session ends |

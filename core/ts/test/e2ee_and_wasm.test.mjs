@@ -7,6 +7,8 @@ import path from 'node:path';
 import { createSyncServer } from '../../../apps/sync-server/server.mjs';
 import { decryptSyncSnapshot, downloadEncryptedSnapshot, encryptSyncSnapshot, generateRecoveryKey, mergeSyncSnapshots, uploadEncryptedSnapshot, deleteEncryptedSnapshot } from '../src/e2ee_sync.mjs';
 import { executeWasmSkill } from '../src/wasm_skills_node.mjs';
+import { canonicalSkillPayload, verifySignedSkillPackage } from '../src/skill_governance.mjs';
+import { generateKeyPairSync, sign } from 'node:crypto';
 
 const u32 = (value) => {
   const bytes = [];
@@ -119,4 +121,32 @@ test('Encrypted sync merge unions records and reports same-timestamp conflicts',
   assert.equal(result.snapshot.clips.find((clip) => clip.clip_id === 'clip-a').content, 'local');
   assert.equal(result.conflicts.length, 1);
   assert.equal(result.conflicts[0].resolution, 'local');
+});
+
+test('Signed Skills verify publisher identity and reject revoked or tampered packages', async () => {
+  const manifest = {
+    id: 'signed.test', name: 'Signed Test', version: '1.0.0', description: 'Test Skill', author: 'Publisher', license: 'MIT',
+    input_types: ['sentence'], output_type: 'text', permissions: ['text.transform'], local_only: true, steps: [{ action: 'PROOFREAD' }],
+  };
+  const moduleBytes = tinyWasmSkill();
+  const moduleSha256 = createHash('sha256').update(moduleBytes).digest('hex');
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+  const publicKeyBytes = publicKey.export({ format: 'der', type: 'spki' }).subarray(-32);
+  const toB64 = (bytes) => Buffer.from(bytes).toString('base64url');
+  const signature = sign(null, canonicalSkillPayload(manifest, moduleSha256), privateKey);
+  const valid = await verifySignedSkillPackage({
+    manifest, moduleBytes, keyId: 'publisher-1', signature: toB64(signature),
+    trustedPublisherKeys: { 'publisher-1': toB64(publicKeyBytes) },
+  });
+  assert.equal(valid.trusted, true);
+  const revoked = await verifySignedSkillPackage({
+    manifest, moduleBytes, keyId: 'publisher-1', signature: toB64(signature),
+    trustedPublisherKeys: { 'publisher-1': toB64(publicKeyBytes) }, revokedKeyIds: ['publisher-1'],
+  });
+  assert.equal(revoked.trusted, false);
+  const tampered = await verifySignedSkillPackage({
+    manifest: { ...manifest, name: 'Tampered' }, moduleBytes, keyId: 'publisher-1', signature: toB64(signature),
+    trustedPublisherKeys: { 'publisher-1': toB64(publicKeyBytes) },
+  });
+  assert.equal(tampered.trusted, false);
 });

@@ -22,4 +22,4 @@ The relay supports `GET`, conditional `PUT`, and conditional `DELETE` at `/v1/sn
 
 ## Sandbox Skills runtime
 
-`core/ts/src/wasm_skills_node.mjs` runs locally approved WebAssembly modules in disposable Node workers. The ABI and restrictions are documented in that module. Modules have no imports (including WASI), no host/network/filesystem access, a declared bounded memory, bounded input/output, and a wall-clock timeout. Marketplace publisher signatures, revocation, and broader granted capabilities are not part of this local runner.
+`core/ts/src/skill_governance.mjs` verifies Ed25519 publisher signatures over a canonical manifest plus the module SHA-256 digest and rejects revoked or unknown publisher keys. After verification, `core/ts/src/wasm_skills_node.mjs` runs the locally approved module in a disposable Node worker. The ABI and restrictions are documented in that module: no imports (including WASI), no host/network/filesystem access, bounded memory and I/O, and a wall-clock timeout. Marketplace discovery, review, and key distribution remain deployment work.

@@ -55,7 +55,7 @@ Located in `apps/android-ime`. Requires JDK 21+ and Android SDK (`ANDROID_HOME` 
 
 ### 4. Optional encrypted sync relay
 
-See [`apps/sync-server/README.md`](apps/sync-server/README.md) to run the self-hosted ciphertext-only snapshot relay. The Web simulator exposes explicit encrypt/upload, download/restore, delete, merge review, and optional session-only scheduling actions in **Privacy**. It does not persist the sync token or recovery key. Production identity and key recovery are not implemented.
+See [`apps/sync-server/README.md`](apps/sync-server/README.md) to run the self-hosted ciphertext-only snapshot relay. The Web simulator exposes explicit encrypt/upload, download/restore, delete, merge review, passphrase-encrypted recovery-key backup/restore, full local-data export/wipe, and optional session-only scheduling actions in **Privacy**. It does not persist the sync token, recovery key, or backup passphrase. Production identity, persistent background scheduling, and hosted deployment are not implemented.
 
 ## Core Non-Negotiable Principles
 

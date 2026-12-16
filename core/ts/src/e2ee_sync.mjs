@@ -197,6 +197,7 @@ export function mergeSyncSnapshots(localSnapshot, remoteSnapshot) {
     discussions: mergeRecords(localSnapshot.discussions, remoteSnapshot.discussions, 'discussion_id', conflicts),
     notes: mergeRecords(localSnapshot.notes, remoteSnapshot.notes, 'note_id', conflicts),
     flashcards: mergeRecords(localSnapshot.flashcards, remoteSnapshot.flashcards, 'card_id', conflicts),
+    tasks: mergeRecords(localSnapshot.tasks, remoteSnapshot.tasks, 'task_id', conflicts),
     customSkills: mergeRecords(localSnapshot.customSkills, remoteSnapshot.customSkills, 'id', conflicts),
     activeDiscussionIndex: Math.min(Math.max(0, localSnapshot.activeDiscussionIndex || 0), Math.max(0, (localSnapshot.discussions || []).length - 1)),
     merge: { source: 'local+remote', conflicts, mergedAt: new Date().toISOString() },

@@ -115,7 +115,7 @@ test('Encrypted sync merge unions records and reports same-timestamp conflicts',
   const local = {
     format: 'omnitype.user-snapshot', version: 1, hostDraft: 'local draft', activeDiscussionIndex: 0,
     clips: [{ clip_id: 'clip-a', content: 'local', updated_at: '2026-12-16T10:00:00.000Z' }],
-    discussions: [], notes: [], flashcards: [], customSkills: [],
+    discussions: [], notes: [], flashcards: [], tasks: [{ task_id: 'task-local', action: 'local task', updated_at: '2026-12-16T10:00:00.000Z' }], customSkills: [],
   };
   const remote = {
     format: 'omnitype.user-snapshot', version: 1, hostDraft: 'remote draft', activeDiscussionIndex: 0,
@@ -123,7 +123,7 @@ test('Encrypted sync merge unions records and reports same-timestamp conflicts',
       { clip_id: 'clip-a', content: 'remote', updated_at: '2026-12-16T10:00:00.000Z' },
       { clip_id: 'clip-b', content: 'remote-only', updated_at: '2026-12-16T11:00:00.000Z' },
     ],
-    discussions: [], notes: [], flashcards: [], customSkills: [],
+    discussions: [], notes: [], flashcards: [], tasks: [{ task_id: 'task-remote', action: 'remote task', updated_at: '2026-12-16T11:00:00.000Z' }], customSkills: [],
   };
   const result = mergeSyncSnapshots(local, remote);
   assert.equal(result.snapshot.hostDraft, 'local draft');
@@ -131,6 +131,7 @@ test('Encrypted sync merge unions records and reports same-timestamp conflicts',
   assert.equal(result.snapshot.clips.find((clip) => clip.clip_id === 'clip-a').content, 'local');
   assert.equal(result.conflicts.length, 1);
   assert.equal(result.conflicts[0].resolution, 'local');
+  assert.deepEqual(result.snapshot.tasks.map((task) => task.task_id), ['task-remote', 'task-local']);
 });
 
 test('Signed Skills verify publisher identity and reject revoked or tampered packages', async () => {

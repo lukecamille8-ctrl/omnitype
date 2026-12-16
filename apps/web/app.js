@@ -964,7 +964,9 @@ function openPrivacyDashboard() {
       <div class="row-actions">
         <button id="togglePrivModeBtn" class="btn-small">Toggle Private Session</button>
         <button id="exportBackupBtn" class="btn-small">Export Settings JSON</button>
+        <button id="exportAllDataBtn" class="btn-small">Export All Local Data</button>
         <button id="clearVaultBtn" class="btn-small">Clear Clipboard Vault</button>
+        <button id="wipeAllDataBtn" class="btn-small">Wipe All Local Data</button>
       </div>
     </div>
     <div class="card">
@@ -1008,7 +1010,25 @@ function openPrivacyDashboard() {
   document.getElementById('exportBackupBtn').addEventListener('click', () => {
     downloadExport('json', 'omnitype_settings_backup', [{ title: 'StyleProfile', content: JSON.stringify(styleProfile), collection: 'Settings', tags: [] }]);
   });
+  document.getElementById('exportAllDataBtn').addEventListener('click', () => {
+    downloadJsonFile('omnitype-local-data.json', createLocalSyncSnapshot());
+    setSyncStatus('All current local data was exported by your request.');
+  });
   document.getElementById('clearVaultBtn').addEventListener('click', () => { vault.clearAll(); openPrivacyDashboard(); });
+  document.getElementById('wipeAllDataBtn').addEventListener('click', () => {
+    if (!window.confirm('Permanently wipe this browser’s OmniType clips, discussions, notes, flashcards, tasks, skills, draft and preferences?')) return;
+    vault.clearAll();
+    notesStore.notes = [];
+    notesStore.flashcards = [];
+    taskStore.tasks = [];
+    customSkills = [];
+    book.discussions = new DiscussionBook().discussions;
+    book.activeIndex = 0;
+    hostInput.value = '';
+    styleProfile = { regionalSpelling: 'us', avoidedWords: [], formality: 'neutral' };
+    setSyncStatus('All local OmniType data was wiped from this browser. Remote encrypted data was not changed.');
+    openPrivacyDashboard();
+  });
   const keyInput = document.getElementById('syncKeyInput');
   keyInput.value = syncRecoveryKey;
   const syncEndpointInput = document.getElementById('syncEndpointInput');
@@ -1117,6 +1137,7 @@ function createLocalSyncSnapshot() {
     activeDiscussionIndex: book.activeIndex,
     notes: notesStore.notes,
     flashcards: notesStore.flashcards,
+    tasks: taskStore.tasks,
     styleProfile,
     customSkills,
     preferences: {
@@ -1191,13 +1212,14 @@ async function restoreRemoteSnapshot() {
     const remote = await downloadEncryptedSnapshot(config);
     if (remote.status === 'empty') { setSyncStatus('There is no snapshot on this account yet.'); return; }
     const snapshot = await decryptSyncSnapshot(remote.envelope, syncRecoveryKey, config.accountId);
-    if (snapshot?.format !== 'omnitype.user-snapshot' || snapshot.version !== 1 || !Array.isArray(snapshot.clips) || !Array.isArray(snapshot.discussions) || !Array.isArray(snapshot.notes) || !Array.isArray(snapshot.flashcards)) throw new Error('The decrypted snapshot has an unsupported shape.');
+    if (snapshot?.format !== 'omnitype.user-snapshot' || snapshot.version !== 1 || !Array.isArray(snapshot.clips) || !Array.isArray(snapshot.discussions) || !Array.isArray(snapshot.notes) || !Array.isArray(snapshot.flashcards) || (snapshot.tasks !== undefined && !Array.isArray(snapshot.tasks))) throw new Error('The decrypted snapshot has an unsupported shape.');
     if (!window.confirm('Replace this browser’s current draft, clips, discussions, notes, and preferences with the decrypted snapshot?')) { setSyncStatus('Restore cancelled. Current browser data was left as-is.'); return; }
     vault.clips = snapshot.clips;
     book.discussions = snapshot.discussions.length ? snapshot.discussions : book.discussions;
     book.activeIndex = Math.min(Math.max(0, snapshot.activeDiscussionIndex || 0), book.discussions.length - 1);
     notesStore.notes = snapshot.notes;
     notesStore.flashcards = snapshot.flashcards;
+    taskStore.tasks = Array.isArray(snapshot.tasks) ? snapshot.tasks : [];
     styleProfile = snapshot.styleProfile || styleProfile;
     customSkills = Array.isArray(snapshot.customSkills) ? snapshot.customSkills : customSkills;
     hostInput.value = typeof snapshot.hostDraft === 'string' ? snapshot.hostDraft : '';

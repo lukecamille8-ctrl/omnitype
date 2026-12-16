@@ -67,11 +67,14 @@ Status legend: `tested` | `implemented` | `not_started` | `blocked` | `deferred`
 | Dictionary (IPA, syllables, conjugation, etymology, synonyms, flashcards) & Style Profile | `tested` | `core/ts/src/transform.mjs`, `core/ts/src/notes_study.mjs` |
 | Calculator (linear, quadratic, stats, SVG graph plotter, fractions, units, FX, loan, tip, margin, date diff) | `tested` | `core/ts/src/math.mjs`, `core/ts/src/utilities.mjs`, `MathEngine.kt` |
 | Snippets (`/signature`, dynamic vars), Notes, Meeting Minutes, Packing List | `tested` | `core/ts/src/snippets.mjs`, `core/ts/src/governance.mjs` |
+| Offline task extraction and local task list (owner, explicit due date, status, checklist) | `tested` | `core/ts/src/tasks.mjs`, `apps/web/app.js`, `core/ts/src/transform.mjs` |
 | Drawing/Signature Canvas (PNG export) & Music Chord Lookup + Web Audio preview | `tested` (chord) / `implemented` (canvas) | `apps/web/app.js`, `core/ts/src/governance.mjs` |
 | Declarative Skills Builder & Validator | `tested` | `core/ts/src/skills.mjs`, `skills/built-in/` |
 | Privacy Dashboard, Telemetry Scrubber & Zero-Content Feedback Lifecycle | `tested` | `core/ts/src/privacy.mjs`, `core/ts/src/governance.mjs` |
 | User-approved no-import WebAssembly Skill runner with worker timeout, bounded memory, and bounded I/O | `implemented` | `core/ts/src/wasm_skills_node.mjs`; Node runtime only; WASI/host imports are denied |
 | Encrypted snapshot client and ciphertext-only self-hosted sync relay | `implemented` | `core/ts/src/e2ee_sync.mjs`, `apps/sync-server/server.mjs`; opt-in API, per-account bearer tokens, ETag conflict guard |
+| Passphrase-encrypted recovery-key backup/restore | `tested` | `core/ts/src/e2ee_sync.mjs`, Web Privacy panel; PBKDF2 + AES-GCM, passphrase and key never sent to relay |
+| Full local-data export and confirmed browser wipe | `implemented` | `apps/web/app.js`; includes draft, clips, discussions, notes, flashcards, tasks and skills |
 | Hosted marketplace and iOS app/keyboard | `deferred` / `blocked` | Marketplace/deployment remain; iOS native build requires macOS + Xcode |
 | Signed Skill package verification and publisher-key revocation checks | `implemented` | `core/ts/src/skill_governance.mjs`; verifies Ed25519 signatures over canonical manifest + module digest and rejects revoked/untrusted keys before sandbox admission |
 | Cross-device encrypted snapshot merge UI | `implemented` | Web Privacy panel detects stale writes, previews a deterministic ID/timestamp merge, reports same-timestamp conflicts, and requires confirmation before upload |

@@ -14,7 +14,7 @@ node apps/sync-server/server.mjs
 
 `SYNC_ACCOUNTS_JSON` maps long random bearer tokens to simple account IDs. Keep it in a secret manager or environment configuration, never in Git. The service accepts browser requests only from the one exact `SYNC_ALLOWED_ORIGIN`; command-line requests without an Origin are allowed. Put a deployed instance behind HTTPS. Local HTTP is accepted by the browser client only for loopback.
 
-The relay supports `GET`, conditional `PUT`, and conditional `DELETE` at `/v1/snapshot`. `If-None-Match: *` creates the first snapshot; later writes and deletion require the current `ETag`. Conflicts return HTTP 412. It stores one opaque snapshot per account and atomically replaces files. It does not merge concurrent device state, schedule sync, manage identity, recover lost keys, or host a public marketplace.
+The relay supports `GET`, conditional `PUT`, and conditional `DELETE` at `/v1/snapshot`. `If-None-Match: *` creates the first snapshot; later writes and deletion require the current `ETag`. Conflicts return HTTP 412. It stores one opaque snapshot per account and atomically replaces files. The browser client handles a stale-write conflict by decrypting both copies locally, merging records by ID and timestamp, showing the conflict count, and requiring confirmation before upload. The relay itself does not merge device state, schedule sync, manage identity, recover lost keys, or host a public marketplace.
 
 ## Client crypto
 

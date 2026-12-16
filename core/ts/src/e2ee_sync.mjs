@@ -88,6 +88,60 @@ export async function decryptSyncSnapshot(envelope, recoveryKey, accountId, cryp
   }
 }
 
+function recordTime(record) {
+  const value = record?.updated_at || record?.last_used_at || record?.created_at || record?.createdAt;
+  const time = value ? Date.parse(value) : 0;
+  return Number.isFinite(time) ? time : 0;
+}
+
+function mergeRecords(localRecords, remoteRecords, idKey, conflicts) {
+  const merged = new Map();
+  for (const record of remoteRecords || []) {
+    if (record && record[idKey]) merged.set(record[idKey], record);
+  }
+  for (const record of localRecords || []) {
+    if (!record || !record[idKey]) continue;
+    const remote = merged.get(record[idKey]);
+    if (!remote) {
+      merged.set(record[idKey], record);
+      continue;
+    }
+    const localTime = recordTime(record);
+    const remoteTime = recordTime(remote);
+    if (JSON.stringify(record) !== JSON.stringify(remote) && localTime === remoteTime) {
+      conflicts.push({ id: record[idKey], type: idKey, resolution: 'local', reason: 'same timestamp; local copy kept' });
+    }
+    if (localTime >= remoteTime) merged.set(record[idKey], record);
+  }
+  return [...merged.values()].sort((a, b) => recordTime(b) - recordTime(a));
+}
+
+/**
+ * Deterministically combine two decrypted user snapshots after a stale-write conflict.
+ * Local preferences and a non-empty local draft win; record collections union by ID.
+ * Same-timestamp record conflicts are reported and keep the local record for explicit review.
+ */
+export function mergeSyncSnapshots(localSnapshot, remoteSnapshot) {
+  if (localSnapshot?.format !== 'omnitype.user-snapshot' || remoteSnapshot?.format !== 'omnitype.user-snapshot' || localSnapshot.version !== 1 || remoteSnapshot.version !== 1) {
+    throw new TypeError('Only OmniType user snapshots version 1 can be merged.');
+  }
+  const conflicts = [];
+  const merged = {
+    ...remoteSnapshot,
+    ...localSnapshot,
+    createdAt: new Date().toISOString(),
+    hostDraft: localSnapshot.hostDraft?.trim() ? localSnapshot.hostDraft : remoteSnapshot.hostDraft || '',
+    clips: mergeRecords(localSnapshot.clips, remoteSnapshot.clips, 'clip_id', conflicts),
+    discussions: mergeRecords(localSnapshot.discussions, remoteSnapshot.discussions, 'discussion_id', conflicts),
+    notes: mergeRecords(localSnapshot.notes, remoteSnapshot.notes, 'note_id', conflicts),
+    flashcards: mergeRecords(localSnapshot.flashcards, remoteSnapshot.flashcards, 'card_id', conflicts),
+    customSkills: mergeRecords(localSnapshot.customSkills, remoteSnapshot.customSkills, 'id', conflicts),
+    activeDiscussionIndex: Math.min(Math.max(0, localSnapshot.activeDiscussionIndex || 0), Math.max(0, (localSnapshot.discussions || []).length - 1)),
+    merge: { source: 'local+remote', conflicts, mergedAt: new Date().toISOString() },
+  };
+  return { snapshot: merged, conflicts };
+}
+
 function syncUrl(endpoint) {
   const url = new URL('/v1/snapshot', endpoint);
   const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);

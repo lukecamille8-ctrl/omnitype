@@ -72,4 +72,5 @@ Status legend: `tested` | `implemented` | `not_started` | `blocked` | `deferred`
 | Privacy Dashboard, Telemetry Scrubber & Zero-Content Feedback Lifecycle | `tested` | `core/ts/src/privacy.mjs`, `core/ts/src/governance.mjs` |
 | User-approved no-import WebAssembly Skill runner with worker timeout, bounded memory, and bounded I/O | `implemented` | `core/ts/src/wasm_skills_node.mjs`; Node runtime only; WASI/host imports are denied |
 | Encrypted snapshot client and ciphertext-only self-hosted sync relay | `implemented` | `core/ts/src/e2ee_sync.mjs`, `apps/sync-server/server.mjs`; opt-in API, per-account bearer tokens, ETag conflict guard |
-| Hosted marketplace, publisher signatures/revocation, cross-device merge UI, automatic sync scheduling and iOS app/keyboard | `deferred` / `blocked` | Marketplace/deployment/merge UI remain; iOS native build requires macOS + Xcode |
+| Hosted marketplace, publisher signatures/revocation, automatic sync scheduling and iOS app/keyboard | `deferred` / `blocked` | Marketplace/deployment/scheduling remain; iOS native build requires macOS + Xcode |
+| Cross-device encrypted snapshot merge UI | `implemented` | Web Privacy panel detects stale writes, previews a deterministic ID/timestamp merge, reports same-timestamp conflicts, and requires confirmation before upload |

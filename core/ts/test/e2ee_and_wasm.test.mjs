@@ -5,7 +5,7 @@ import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createSyncServer } from '../../../apps/sync-server/server.mjs';
-import { decryptSyncSnapshot, downloadEncryptedSnapshot, encryptSyncSnapshot, generateRecoveryKey, uploadEncryptedSnapshot, deleteEncryptedSnapshot } from '../src/e2ee_sync.mjs';
+import { decryptSyncSnapshot, downloadEncryptedSnapshot, encryptSyncSnapshot, generateRecoveryKey, mergeSyncSnapshots, uploadEncryptedSnapshot, deleteEncryptedSnapshot } from '../src/e2ee_sync.mjs';
 import { executeWasmSkill } from '../src/wasm_skills_node.mjs';
 
 const u32 = (value) => {
@@ -97,4 +97,26 @@ test('WebAssembly Skills require a user-approved digest and run without imports'
   assert.equal(result.output, 'ok');
   assert.equal(result.sha256, approvedSha256);
   await assert.rejects(executeWasmSkill({ moduleBytes, input: 'local input', approvedSha256: '0'.repeat(64) }), /not been approved/);
+});
+
+test('Encrypted sync merge unions records and reports same-timestamp conflicts', () => {
+  const local = {
+    format: 'omnitype.user-snapshot', version: 1, hostDraft: 'local draft', activeDiscussionIndex: 0,
+    clips: [{ clip_id: 'clip-a', content: 'local', updated_at: '2026-12-16T10:00:00.000Z' }],
+    discussions: [], notes: [], flashcards: [], customSkills: [],
+  };
+  const remote = {
+    format: 'omnitype.user-snapshot', version: 1, hostDraft: 'remote draft', activeDiscussionIndex: 0,
+    clips: [
+      { clip_id: 'clip-a', content: 'remote', updated_at: '2026-12-16T10:00:00.000Z' },
+      { clip_id: 'clip-b', content: 'remote-only', updated_at: '2026-12-16T11:00:00.000Z' },
+    ],
+    discussions: [], notes: [], flashcards: [], customSkills: [],
+  };
+  const result = mergeSyncSnapshots(local, remote);
+  assert.equal(result.snapshot.hostDraft, 'local draft');
+  assert.deepEqual(result.snapshot.clips.map((clip) => clip.clip_id), ['clip-b', 'clip-a']);
+  assert.equal(result.snapshot.clips.find((clip) => clip.clip_id === 'clip-a').content, 'local');
+  assert.equal(result.conflicts.length, 1);
+  assert.equal(result.conflicts[0].resolution, 'local');
 });

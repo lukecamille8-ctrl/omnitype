@@ -16,7 +16,7 @@ import { calculateLoan, splitBill, calculateMargin, dateDifferenceDays } from '/
 import { CAPABILITIES_CATALOG, searchAllCapabilities, getCapabilityCategories } from '/core/ts/src/capabilities_catalog.mjs';
 import { convertCase, countTextStats, deduplicateLines, cleanWhitespace, maskSensitivePII } from '/core/ts/src/extra_tools.mjs';
 import { executeSkill } from '/core/ts/src/skills.mjs';
-import { generateRecoveryKey, encryptSyncSnapshot, decryptSyncSnapshot, uploadEncryptedSnapshot, downloadEncryptedSnapshot, deleteEncryptedSnapshot } from '/core/ts/src/e2ee_sync.mjs';
+import { generateRecoveryKey, encryptSyncSnapshot, decryptSyncSnapshot, mergeSyncSnapshots, uploadEncryptedSnapshot, downloadEncryptedSnapshot, deleteEncryptedSnapshot } from '/core/ts/src/e2ee_sync.mjs';
 import { ModelRegistry, FeedbackManager, formatMeetingMinutes, buildPackingList, lookupChord } from '/core/ts/src/governance.mjs';
 
 const hostInput = document.getElementById('hostInput');
@@ -68,6 +68,7 @@ let voiceSeconds = 0;
 let voicePaused = false;
 let voiceCommandMode = false;
 let syncRecoveryKey = '';
+let pendingSyncMerge = null;
 
 function uiIcon(name, extraClass = '') {
   return `<svg class="ui-icon ${extraClass}" aria-hidden="true" focusable="false"><use href="#i-${name}"></use></svg>`;
@@ -954,6 +955,11 @@ function openPrivacyDashboard() {
       </div>
       <p id="syncStatus" role="status" aria-live="polite" style="font-size:12px;color:var(--muted)">Sync is off until you enter a relay, account ID, token, and recovery key.</p>
     </div>
+    ${pendingSyncMerge ? `<div class="card">
+      <strong>Remote changes need merging</strong>
+      <p style="font-size:13px;color:var(--muted)">The remote snapshot changed while this browser was preparing an upload. OmniType can combine records by ID and timestamp, keep a non-empty local draft, and show any same-timestamp conflicts before you upload.</p>
+      <div class="row-actions"><button id="mergeSyncBtn" class="btn-primary btn-small">Review and merge snapshots</button></div>
+    </div>` : ''}
   `;
   document.getElementById('togglePrivModeBtn').addEventListener('click', () => {
     privacyState.mode = privacyState.mode === 'private' ? 'offline_local' : 'private';
@@ -986,6 +992,7 @@ function openPrivacyDashboard() {
   document.getElementById('uploadSyncBtn').addEventListener('click', uploadCurrentSnapshot);
   document.getElementById('downloadSyncBtn').addEventListener('click', restoreRemoteSnapshot);
   document.getElementById('deleteSyncBtn').addEventListener('click', deleteRemoteSnapshot);
+  document.getElementById('mergeSyncBtn')?.addEventListener('click', mergeAndUploadSnapshot);
 }
 
 function readSyncConfig() {
@@ -1028,13 +1035,45 @@ function setSyncStatus(message) {
 async function uploadCurrentSnapshot() {
   try {
     const config = readSyncConfig();
+    const localSnapshot = createLocalSyncSnapshot();
     setSyncStatus('Checking the current encrypted snapshot…');
     const remote = await downloadEncryptedSnapshot(config);
     if (remote.status === 'downloaded') await decryptSyncSnapshot(remote.envelope, syncRecoveryKey, config.accountId);
-    const envelope = await encryptSyncSnapshot(createLocalSyncSnapshot(), syncRecoveryKey, config.accountId);
+    const envelope = await encryptSyncSnapshot(localSnapshot, syncRecoveryKey, config.accountId);
     const result = await uploadEncryptedSnapshot({ ...config, envelope, etag: remote.etag });
-    setSyncStatus(result.status === 'uploaded' ? 'Encrypted snapshot uploaded. The relay did not receive your recovery key.' : 'Remote snapshot changed during upload. Download the latest copy and retry.');
+    if (result.status === 'uploaded') {
+      pendingSyncMerge = null;
+      setSyncStatus('Encrypted snapshot uploaded. The relay did not receive your recovery key.');
+    } else {
+      const latest = await downloadEncryptedSnapshot(config);
+      const remoteSnapshot = latest.status === 'downloaded' ? await decryptSyncSnapshot(latest.envelope, syncRecoveryKey, config.accountId) : null;
+      if (!remoteSnapshot) throw new Error('The remote snapshot disappeared during the conflict. Download it again.');
+      pendingSyncMerge = { config, localSnapshot, remoteSnapshot, remoteEtag: latest.etag };
+      openPrivacyDashboard();
+      setSyncStatus('Remote changes detected. Review the merge before uploading.');
+    }
   } catch (error) { setSyncStatus(`Sync failed: ${error.message}`); }
+}
+
+async function mergeAndUploadSnapshot() {
+  if (!pendingSyncMerge) return;
+  try {
+    const { config, localSnapshot, remoteSnapshot, remoteEtag } = pendingSyncMerge;
+    const result = mergeSyncSnapshots(localSnapshot, remoteSnapshot);
+    const summary = result.conflicts.length
+      ? `The merge found ${result.conflicts.length} same-timestamp conflict(s); local records will be kept. `
+      : 'The merge found no same-timestamp conflicts. ';
+    if (!window.confirm(`${summary}Upload the merged snapshot?`)) { setSyncStatus('Merge cancelled. No remote data changed.'); return; }
+    const envelope = await encryptSyncSnapshot(result.snapshot, syncRecoveryKey, config.accountId);
+    const uploaded = await uploadEncryptedSnapshot({ ...config, envelope, etag: remoteEtag });
+    if (uploaded.status === 'conflict') {
+      setSyncStatus('The remote changed again. Download the latest snapshot and start the merge again.');
+      return;
+    }
+    pendingSyncMerge = null;
+    openPrivacyDashboard();
+    setSyncStatus(`Merged snapshot uploaded. ${result.conflicts.length} conflict(s) used the local record.`);
+  } catch (error) { setSyncStatus(`Merge failed: ${error.message}`); }
 }
 
 async function restoreRemoteSnapshot() {
